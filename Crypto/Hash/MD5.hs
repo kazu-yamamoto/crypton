@@ -40,8 +40,14 @@ instance HashAlgorithmPrefix MD5 where
 foreign import ccall unsafe "crypton_md5_init"
     c_md5_init :: Ptr (Context a) -> IO ()
 
+c_md5_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_md5_update = updateBySize c_md5_update_unsafe c_md5_update_safe
+
+foreign import ccall unsafe "crypton_md5_update"
+    c_md5_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_md5_update"
-    c_md5_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_md5_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_md5_finalize"
     c_md5_finalize :: Ptr (Context a) -> Ptr (Digest a) -> IO ()

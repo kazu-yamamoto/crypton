@@ -37,8 +37,14 @@ instance HashAlgorithm RIPEMD160 where
 foreign import ccall unsafe "crypton_ripemd160_init"
     c_ripemd160_init :: Ptr (Context a) -> IO ()
 
+c_ripemd160_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_ripemd160_update = updateBySize c_ripemd160_update_unsafe c_ripemd160_update_safe
+
+foreign import ccall unsafe "crypton_ripemd160_update"
+    c_ripemd160_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_ripemd160_update"
-    c_ripemd160_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_ripemd160_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_ripemd160_finalize"
     c_ripemd160_finalize :: Ptr (Context a) -> Ptr (Digest a) -> IO ()

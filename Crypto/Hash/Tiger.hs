@@ -37,8 +37,14 @@ instance HashAlgorithm Tiger where
 foreign import ccall unsafe "crypton_tiger_init"
     c_tiger_init :: Ptr (Context a) -> IO ()
 
+c_tiger_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_tiger_update = updateBySize c_tiger_update_unsafe c_tiger_update_safe
+
+foreign import ccall unsafe "crypton_tiger_update"
+    c_tiger_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_tiger_update"
-    c_tiger_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_tiger_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_tiger_finalize"
     c_tiger_finalize :: Ptr (Context a) -> Ptr (Digest a) -> IO ()

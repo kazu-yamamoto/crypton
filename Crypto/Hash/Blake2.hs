@@ -99,8 +99,15 @@ foreign import ccall unsafe "crypton_blake2s_init"
     c_blake2s_init :: Ptr (Context a) -> Word32 -> IO ()
 foreign import ccall unsafe "crypton_blake2s_init_key"
     c_blake2s_init_key :: Ptr (Context a) -> Word32 -> Ptr Word8 -> Word32 -> IO ()
+
+c_blake2s_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_blake2s_update = updateBySize c_blake2s_update_unsafe c_blake2s_update_safe
+
+foreign import ccall unsafe "crypton_blake2s_update"
+    c_blake2s_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_blake2s_update"
-    c_blake2s_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_blake2s_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 foreign import ccall unsafe "crypton_blake2s_finalize"
     c_blake2s_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()
 
@@ -152,8 +159,15 @@ foreign import ccall unsafe "crypton_blake2b_init"
     c_blake2b_init :: Ptr (Context a) -> Word32 -> IO ()
 foreign import ccall unsafe "crypton_blake2b_init_key"
     c_blake2b_init_key :: Ptr (Context a) -> Word32 -> Ptr Word8 -> Word32 -> IO ()
+
+c_blake2b_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_blake2b_update = updateBySize c_blake2b_update_unsafe c_blake2b_update_safe
+
+foreign import ccall unsafe "crypton_blake2b_update"
+    c_blake2b_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_blake2b_update"
-    c_blake2b_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_blake2b_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 foreign import ccall unsafe "crypton_blake2b_finalize"
     c_blake2b_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()
 
@@ -196,8 +210,15 @@ foreign import ccall unsafe "crypton_blake2sp_init"
     c_blake2sp_init :: Ptr (Context a) -> Word32 -> IO ()
 foreign import ccall unsafe "crypton_blake2sp_init_key"
     c_blake2sp_init_key :: Ptr (Context a) -> Word32 -> Ptr Word8 -> Word32 -> IO ()
+
+c_blake2sp_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_blake2sp_update = updateBySize c_blake2sp_update_unsafe c_blake2sp_update_safe
+
+foreign import ccall unsafe "crypton_blake2sp_update"
+    c_blake2sp_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_blake2sp_update"
-    c_blake2sp_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_blake2sp_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 foreign import ccall unsafe "crypton_blake2sp_finalize"
     c_blake2sp_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()
 
@@ -240,7 +261,14 @@ foreign import ccall unsafe "crypton_blake2bp_init"
     c_blake2bp_init :: Ptr (Context a) -> Word32 -> IO ()
 foreign import ccall unsafe "crypton_blake2bp_init_key"
     c_blake2bp_init_key :: Ptr (Context a) -> Word32 -> Ptr Word8 -> Word32 -> IO ()
+
+c_blake2bp_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_blake2bp_update = updateBySize c_blake2bp_update_unsafe c_blake2bp_update_safe
+
+foreign import ccall unsafe "crypton_blake2bp_update"
+    c_blake2bp_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_blake2bp_update"
-    c_blake2bp_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_blake2bp_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 foreign import ccall unsafe "crypton_blake2bp_finalize"
     c_blake2bp_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()

@@ -87,8 +87,14 @@ instance HashAlgorithm Keccak_512 where
 foreign import ccall unsafe "crypton_keccak_init"
     c_keccak_init :: Ptr (Context a) -> Word32 -> IO ()
 
+c_keccak_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_keccak_update = updateBySize c_keccak_update_unsafe c_keccak_update_safe
+
+foreign import ccall unsafe "crypton_keccak_update"
+    c_keccak_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_keccak_update"
-    c_keccak_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_keccak_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_keccak_finalize"
     c_keccak_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()

@@ -71,8 +71,14 @@ instance HashAlgorithm Blake2s_256 where
 foreign import ccall unsafe "crypton_blake2s_init"
     c_blake2s_init :: Ptr (Context a) -> Word32 -> IO ()
 
+c_blake2s_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_blake2s_update = updateBySize c_blake2s_update_unsafe c_blake2s_update_safe
+
+foreign import ccall unsafe "crypton_blake2s_update"
+    c_blake2s_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_blake2s_update"
-    c_blake2s_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_blake2s_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_blake2s_finalize"
     c_blake2s_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()

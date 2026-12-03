@@ -55,8 +55,14 @@ instance HashAlgorithm SHA512t_256 where
 foreign import ccall unsafe "crypton_sha512t_init"
     c_sha512t_init :: Ptr (Context a) -> Word32 -> IO ()
 
+c_sha512t_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_sha512t_update = updateBySize c_sha512t_update_unsafe c_sha512t_update_safe
+
+foreign import ccall unsafe "crypton_sha512t_update"
+    c_sha512t_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_sha512t_update"
-    c_sha512t_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_sha512t_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_sha512t_finalize"
     c_sha512t_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()

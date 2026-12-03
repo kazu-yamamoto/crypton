@@ -87,8 +87,14 @@ instance HashAlgorithm SHA3_512 where
 foreign import ccall unsafe "crypton_sha3_init"
     c_sha3_init :: Ptr (Context a) -> Word32 -> IO ()
 
+c_sha3_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_sha3_update = updateBySize c_sha3_update_unsafe c_sha3_update_safe
+
+foreign import ccall unsafe "crypton_sha3_update"
+    c_sha3_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_sha3_update"
-    c_sha3_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_sha3_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_sha3_finalize"
     c_sha3_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()
