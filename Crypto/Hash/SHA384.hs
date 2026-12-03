@@ -33,6 +33,7 @@ instance HashAlgorithm SHA384 where
     hashInternalInit = c_sha384_init
     hashInternalUpdate = c_sha384_update
     hashInternalFinalize = c_sha384_finalize
+    hashInternalRfc6979 _ = 3
 
 instance HashAlgorithmPrefix SHA384 where
     hashInternalFinalizePrefix = c_sha384_finalize_prefix

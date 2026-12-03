@@ -33,6 +33,7 @@ instance HashAlgorithm SHA512 where
     hashInternalInit = c_sha512_init
     hashInternalUpdate = c_sha512_update
     hashInternalFinalize = c_sha512_finalize
+    hashInternalRfc6979 _ = 4
 
 instance HashAlgorithmPrefix SHA512 where
     hashInternalFinalizePrefix = c_sha512_finalize_prefix

@@ -395,6 +395,7 @@ library
         cbits/crypton_scrypt.c
         cbits/crypton_sha1.c
         cbits/crypton_sha256.c
+        cbits/crypton_rfc6979.c
         cbits/crypton_sha3.c
         cbits/crypton_sha512.c
         cbits/crypton_skein256.c
