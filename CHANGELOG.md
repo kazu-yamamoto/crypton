@@ -1,6 +1,6 @@
 # CHANGELOG for crypton
 
-## Unreleased
+## 2.3.1
 
 * Hash: unsafe calls for updates of at most 4 KiB
   [#395](https://github.com/kazu-yamamoto/crypton/pull/395)
