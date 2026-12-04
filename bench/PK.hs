@@ -12,7 +12,7 @@
 module Main (main) where
 
 import Control.Exception (evaluate)
-import Control.Monad (foldM, forM, replicateM)
+import Control.Monad (foldM, forM, replicateM, when)
 import qualified Data.ByteArray as BA
 import qualified Data.ByteString as B
 import Data.Proxy (Proxy (..))
@@ -38,19 +38,28 @@ import Crypto.Random (MonadRandom, drgNewSeed, seedFromInteger, withDRG)
 sinkOf :: BA.ByteArrayAccess b => b -> Word64
 sinkOf = B.foldl' (\a w -> a * 31 + fromIntegral w) 1 . BA.convert
 
--- | Best of several rounds over @inputs@, microseconds per operation.
+-- | Best of five rounds over @inputs@, microseconds per operation.  Rounds
+-- are first run and thrown away for a quarter of a second: a fresh process
+-- pays first-touch page faults, more for code that allocates more.
 timeIt :: [a] -> (a -> Word64) -> IO Double
-timeIt inputs f = do
-    let n = length inputs
-    ts <- forM [1 :: Int .. 6] $ \_ -> do
+timeIt inputs f = bestOf (length inputs) (foldM (\acc x -> evaluate (acc + f x)) 0 inputs)
+
+bestOf :: Int -> IO Word64 -> IO Double
+bestOf n act = do
+    start <- getMonotonicTimeNSec
+    let warm = do
+            _ <- act
+            t <- getMonotonicTimeNSec
+            when (t - start < 250000000) warm
+    warm
+    ts <- forM [1 :: Int .. 5] $ \_ -> do
         t0 <- getMonotonicTimeNSec
-        s <- foldM (\acc x -> evaluate (acc + f x)) 0 inputs
+        s <- act
         t1 <- getMonotonicTimeNSec
         return (fromIntegral (t1 - t0) / 1000 / fromIntegral n :: Double, s)
-    let sink = sum (map snd ts)
-    if sink == 0
+    if any ((== 0) . snd) ts
         then hPutStrLn stderr "sink is zero" >> exitFailure
-        else return (minimum (map fst (drop 1 ts)))
+        else return (minimum (map fst ts))
 
 -- | Deterministic generation, so every version sees the same keys.
 gen :: (forall m. MonadRandom m => m a) -> a
@@ -89,8 +98,10 @@ main = do
                 sigs = [(m, Ed25519.sign sk pk m) | m <- msgs]
             timeIt sigs (\(m, s) -> if Ed25519.verify pk m s then 1 else 0)
         "ecdsa-p256-sign" -> ecdsaSign (Proxy :: Proxy Curve_P256R1)
+        "ecdsa-p256-sign-io" -> ecdsaSignIO (Proxy :: Proxy Curve_P256R1)
         "ecdsa-p256-verify" -> ecdsaVerify (Proxy :: Proxy Curve_P256R1)
         "ecdsa-p384-sign" -> ecdsaSign (Proxy :: Proxy Curve_P384R1)
+        "ecdsa-p384-sign-io" -> ecdsaSignIO (Proxy :: Proxy Curve_P384R1)
         "ecdsa-p384-verify" -> ecdsaVerify (Proxy :: Proxy Curve_P384R1)
         "rsa-sign-blinded" -> do
             let (pub, priv) = gen (RSA.generate 256 65537)
@@ -141,6 +152,16 @@ ecdsaSign prx = do
         case ECDSA.signWith prx k priv SHA256 m of
             Nothing -> 0
             Just s -> let (r, sv) = ECDSA.signatureToIntegers prx s in fromIntegral (r + sv)
+
+-- | ECDSA.sign in IO, the nonce included, as a program calls it.
+ecdsaSignIO :: ECDSA.EllipticCurveECDSA c => Proxy c -> IO Double
+ecdsaSignIO prx = do
+    let priv = gen (keypairGetPrivate <$> curveGenerateKeyPair prx)
+        one m = do
+            s <- ECDSA.sign prx priv SHA256 m
+            let (r, sv) = ECDSA.signatureToIntegers prx s
+            evaluate (fromIntegral (r + sv) :: Word64)
+    bestOf nOps (foldM (\acc m -> (acc +) <$> one m) 0 msgs)
 
 ecdsaVerify :: ECDSA.EllipticCurveECDSA c => Proxy c -> IO Double
 ecdsaVerify prx = do
