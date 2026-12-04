@@ -126,8 +126,14 @@ instance KnownNat bitlen => HashAlgorithm (Skein512 bitlen) where
 foreign import ccall unsafe "crypton_skein512_init"
     c_skein512_init :: Ptr (Context a) -> Word32 -> IO ()
 
+c_skein512_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_skein512_update = updateBySize c_skein512_update_unsafe c_skein512_update_safe
+
+foreign import ccall unsafe "crypton_skein512_update"
+    c_skein512_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_skein512_update"
-    c_skein512_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_skein512_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_skein512_finalize"
     c_skein512_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()

@@ -37,8 +37,14 @@ instance HashAlgorithm MD4 where
 foreign import ccall unsafe "crypton_md4_init"
     c_md4_init :: Ptr (Context a) -> IO ()
 
+c_md4_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_md4_update = updateBySize c_md4_update_unsafe c_md4_update_safe
+
+foreign import ccall unsafe "crypton_md4_update"
+    c_md4_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_md4_update"
-    c_md4_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_md4_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_md4_finalize"
     c_md4_finalize :: Ptr (Context a) -> Ptr (Digest a) -> IO ()

@@ -94,8 +94,14 @@ instance KnownNat bitlen => HashAlgorithm (Skein256 bitlen) where
 foreign import ccall unsafe "crypton_skein256_init"
     c_skein256_init :: Ptr (Context a) -> Word32 -> IO ()
 
+c_skein256_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_skein256_update = updateBySize c_skein256_update_unsafe c_skein256_update_safe
+
+foreign import ccall unsafe "crypton_skein256_update"
+    c_skein256_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_skein256_update"
-    c_skein256_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_skein256_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_skein256_finalize"
     c_skein256_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()

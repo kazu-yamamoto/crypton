@@ -19,6 +19,7 @@ module Crypto.Hash.Types (
     Context (..),
     Digest (..),
     updateBlocks,
+    updateBySize,
 ) where
 
 import Control.DeepSeq (deepseq)
@@ -45,6 +46,21 @@ import Data.Primitive.ByteArray (
 import qualified Data.Text as Text
 import Foreign.Ptr (Ptr, castPtr, plusPtr)
 import GHC.TypeLits (Nat)
+
+-- | An unsafe call for an update of at most 4 KiB, which is over in
+-- microseconds; a safe one above, so that a long update does not hold up
+-- the capability.
+updateBySize
+    :: (ctx -> p -> Word32 -> IO ())
+    -> (ctx -> p -> Word32 -> IO ())
+    -> ctx
+    -> p
+    -> Word32
+    -> IO ()
+updateBySize short long ctx p n
+    | n <= 4096 = short ctx p n
+    | otherwise = long ctx p n
+{-# INLINE updateBySize #-}
 
 -- | Feed a buffer of any length to 'hashInternalUpdate', in 2GB chunks: the
 -- C takes a @uint32_t@, and a longer length would be silently truncated.

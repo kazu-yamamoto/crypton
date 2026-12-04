@@ -37,8 +37,14 @@ instance HashAlgorithm Whirlpool where
 foreign import ccall unsafe "crypton_whirlpool_init"
     c_whirlpool_init :: Ptr (Context a) -> IO ()
 
+c_whirlpool_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_whirlpool_update = updateBySize c_whirlpool_update_unsafe c_whirlpool_update_safe
+
+foreign import ccall unsafe "crypton_whirlpool_update"
+    c_whirlpool_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_whirlpool_update"
-    c_whirlpool_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_whirlpool_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_whirlpool_finalize"
     c_whirlpool_finalize :: Ptr (Context a) -> Ptr (Digest a) -> IO ()

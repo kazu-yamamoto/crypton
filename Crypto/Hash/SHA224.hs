@@ -40,8 +40,14 @@ instance HashAlgorithmPrefix SHA224 where
 foreign import ccall unsafe "crypton_sha224_init"
     c_sha224_init :: Ptr (Context a) -> IO ()
 
+c_sha224_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+c_sha224_update = updateBySize c_sha224_update_unsafe c_sha224_update_safe
+
+foreign import ccall unsafe "crypton_sha224_update"
+    c_sha224_update_unsafe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+
 foreign import ccall "crypton_sha224_update"
-    c_sha224_update :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
+    c_sha224_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_sha224_finalize"
     c_sha224_finalize :: Ptr (Context a) -> Ptr (Digest a) -> IO ()
