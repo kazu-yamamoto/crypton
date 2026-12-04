@@ -1,5 +1,12 @@
 # CHANGELOG for crypton
 
+## Unreleased
+
+* Hash: unsafe calls for updates of at most 4 KiB
+  [#395](https://github.com/kazu-yamamoto/crypton/pull/395)
+* RFC 6979: HMAC_DRBG in C for SHA-2
+  [#396](https://github.com/kazu-yamamoto/crypton/pull/396)
+
 ## 2.3.0
 
 **Breaking changes.**  `Salsa.State` no longer exports its constructor
