@@ -14,11 +14,14 @@ module Crypto.PubKey.Internal (
     getHashAlg,
     rfc6979Nonce,
     rfc6979Generate,
+    rfc6979GenerateBytes,
 ) where
 
 import Data.Bits (shiftR, xor)
 import qualified Data.List as L
 import Data.Word (Word8)
+import Data.Word (Word32)
+import Foreign.C.Types (CInt (..))
 import Foreign.Marshal.Alloc (allocaBytes)
 import Foreign.Ptr (Ptr, castPtr, plusPtr)
 import Foreign.Storable (poke)
@@ -99,6 +102,8 @@ rfc6979Generate
      . HashAlgorithm hash
     => hash -> Int -> ScrubbedBytes -> (Integer -> Maybe a) -> a
 rfc6979Generate alg qlen seed go
+    | hashInternalRfc6979 alg /= 0 =
+        rfc6979GenerateBytes alg qlen seed (go . os2ip)
     | dsize > bsize = slow
     | otherwise = unsafeDoIO $
         allocaBytes dsize $ \kp ->
@@ -189,3 +194,35 @@ rfc6979Generate alg qlen seed go
     slowRun = do
         k <- generatePrefix qlen
         maybe slowRun pure (go k)
+
+-- | 'rfc6979Generate' giving each candidate as its @(qlen + 7) / 8@
+-- big-endian bytes.  The SHA-2 hashes run in C, with no crossing per HMAC.
+rfc6979GenerateBytes
+    :: HashAlgorithm hash
+    => hash -> Int -> ScrubbedBytes -> (ScrubbedBytes -> Maybe a) -> a
+rfc6979GenerateBytes alg qlen seed go
+    | cid == 0 = rfc6979Generate alg qlen seed (go . i2ospOf_ tlen)
+    | otherwise = unsafeDoIO $
+        allocaBytes (fromIntegral c_rfc6979_size) $ \st ->
+            B.withByteArray seed $ \sp -> do
+                _ <- c_rfc6979_init st (fromIntegral cid) sp (fromIntegral (B.length seed))
+                let loop = do
+                        t <- B.alloc tlen $ \tp -> c_rfc6979_next st tp (fromIntegral qlen)
+                        maybe loop return (go t)
+                r <- loop
+                c_rfc6979_wipe st
+                return r
+  where
+    cid = hashInternalRfc6979 alg
+    tlen = (qlen + 7) `div` 8
+
+data RFC6979
+
+foreign import ccall unsafe "crypton_rfc6979_size"
+    c_rfc6979_size :: Word32
+foreign import ccall unsafe "crypton_rfc6979_init"
+    c_rfc6979_init :: Ptr RFC6979 -> CInt -> Ptr Word8 -> Word32 -> IO CInt
+foreign import ccall unsafe "crypton_rfc6979_next"
+    c_rfc6979_next :: Ptr RFC6979 -> Ptr Word8 -> Word32 -> IO ()
+foreign import ccall unsafe "crypton_rfc6979_wipe"
+    c_rfc6979_wipe :: Ptr RFC6979 -> IO ()

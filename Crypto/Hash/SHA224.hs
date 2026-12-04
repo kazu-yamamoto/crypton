@@ -33,6 +33,7 @@ instance HashAlgorithm SHA224 where
     hashInternalInit = c_sha224_init
     hashInternalUpdate = c_sha224_update
     hashInternalFinalize = c_sha224_finalize
+    hashInternalRfc6979 _ = 1
 
 instance HashAlgorithmPrefix SHA224 where
     hashInternalFinalizePrefix = c_sha224_finalize_prefix

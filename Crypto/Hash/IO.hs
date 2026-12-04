@@ -11,7 +11,18 @@
 --
 -- Generalized impure cryptographic hash interface
 module Crypto.Hash.IO (
-    HashAlgorithm (..),
+    -- hashInternalRfc6979 stays internal
+    HashAlgorithm (
+        HashBlockSize,
+        HashDigestSize,
+        HashInternalContextSize,
+        hashBlockSize,
+        hashDigestSize,
+        hashInternalContextSize,
+        hashInternalInit,
+        hashInternalUpdate,
+        hashInternalFinalize
+    ),
     MutableContext,
     hashMutableInit,
     hashMutableInitWith,

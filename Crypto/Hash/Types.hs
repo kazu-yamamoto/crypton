@@ -111,6 +111,11 @@ class HashAlgorithm a where
     -- | Finalize the context and set the digest raw memory to the right value
     hashInternalFinalize :: Ptr (Context a) -> Ptr (Digest a) -> IO ()
 
+    -- | Which hash the C RFC 6979 nonce generator runs as this one, 0 for
+    -- none: the nonce then goes through 'hashInternalUpdate' instead.
+    hashInternalRfc6979 :: a -> Int
+    hashInternalRfc6979 _ = 0
+
 -- | Hashing algorithms with a constant-time implementation.
 class HashAlgorithm a => HashAlgorithmPrefix a where
     -- | Update the context with the first N bytes of a buffer and finalize this

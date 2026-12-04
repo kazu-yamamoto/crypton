@@ -65,7 +65,7 @@ import Crypto.Internal.ByteArray (ByteArray, ByteArrayAccess)
 import Crypto.Internal.Imports
 import Crypto.Number.ModArithmetic (inverseSafe)
 import qualified Crypto.PubKey.ECC.P256 as P256
-import Crypto.PubKey.Internal (getHashAlg, rfc6979Generate)
+import Crypto.PubKey.Internal (getHashAlg, rfc6979GenerateBytes)
 import Crypto.Random.Types
 
 import Data.Bits
@@ -303,8 +303,8 @@ nonceWith
     -> (Scalar curve -> Maybe a)
     -> a
 nonceWith prx alg d digest extra go =
-    rfc6979Generate alg (curveOrderBits prx) seed $ \k ->
-        case scalarFromInteger prx k of
+    rfc6979GenerateBytes alg (curveOrderBits prx) seed $ \k ->
+        case decodeScalar prx k of
             CryptoPassed s | scalarIsValid prx s -> go s
             _ -> Nothing
   where

@@ -33,6 +33,7 @@ instance HashAlgorithm SHA256 where
     hashInternalInit = c_sha256_init
     hashInternalUpdate = c_sha256_update
     hashInternalFinalize = c_sha256_finalize
+    hashInternalRfc6979 _ = 2
 
 instance HashAlgorithmPrefix SHA256 where
     hashInternalFinalizePrefix = c_sha256_finalize_prefix
