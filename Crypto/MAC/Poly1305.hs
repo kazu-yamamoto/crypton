@@ -35,6 +35,7 @@ import Crypto.Internal.ByteArray (
  )
 import qualified Crypto.Internal.ByteArray as B
 import Crypto.Internal.DeepSeq
+import Crypto.Internal.ForeignCall
 import Crypto.Internal.Poly1305 (Key (..), key)
 import Data.Word
 import Foreign.C.Types
@@ -80,6 +81,9 @@ foreign import ccall unsafe "crypton_poly1305.h crypton_poly1305_init"
 foreign import ccall "crypton_poly1305.h crypton_poly1305_update"
     c_poly1305_update :: Ptr State -> Ptr Word8 -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_poly1305.h crypton_poly1305_update"
+    c_poly1305_update_unsafe :: Ptr State -> Ptr Word8 -> CUInt -> IO ()
+
 foreign import ccall unsafe "crypton_poly1305.h crypton_poly1305_finalize"
     c_poly1305_finalize :: Ptr Word8 -> Ptr State -> IO ()
 
@@ -97,7 +101,13 @@ update (State prevCtx) d = State $ B.copyAndFreeze prevCtx $ \ctxPtr ->
         -- in pieces the C's uint32_t length can hold; the context carries
         -- across, so it can simply be called again
         B.inCLengths (B.length d) $ \off n ->
-            c_poly1305_update (castPtr ctxPtr) (dataPtr `plusPtr` off) (fromIntegral n)
+            pickCall
+                n
+                c_poly1305_update_unsafe
+                c_poly1305_update
+                (castPtr ctxPtr)
+                (dataPtr `plusPtr` off)
+                (fromIntegral n)
 {-# NOINLINE update #-}
 
 -- | updates a context with multiples bytestring
@@ -108,7 +118,13 @@ updates (State prevCtx) d = State $ B.copyAndFreeze prevCtx (loop d)
     loop (x : xs) ctxPtr = do
         B.withByteArray x $ \dataPtr ->
             B.inCLengths (B.length x) $ \off n ->
-                c_poly1305_update ctxPtr (dataPtr `plusPtr` off) (fromIntegral n)
+                pickCall
+                    n
+                    c_poly1305_update_unsafe
+                    c_poly1305_update
+                    ctxPtr
+                    (dataPtr `plusPtr` off)
+                    (fromIntegral n)
         loop xs ctxPtr
 {-# NOINLINE updates #-}
 
@@ -132,7 +148,10 @@ auth k d = Auth $ B.allocAndFreeze 16 $ \dst -> do
             c_poly1305_init (castPtr ctxPtr) keyPtr
             B.withByteArray d $ \dataPtr ->
                 B.inCLengths (B.length d) $ \off n ->
-                    c_poly1305_update
+                    pickCall
+                        n
+                        c_poly1305_update_unsafe
+                        c_poly1305_update
                         (castPtr ctxPtr)
                         (dataPtr `plusPtr` off)
                         (fromIntegral n)

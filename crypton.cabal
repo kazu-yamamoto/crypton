@@ -457,6 +457,7 @@ library
         Crypto.Internal.DeepSeq
         Crypto.Internal.ECC
         Crypto.Internal.Endian
+        Crypto.Internal.ForeignCall
         Crypto.Internal.Imports
         Crypto.Internal.Poly1305
         Crypto.Internal.Nat
