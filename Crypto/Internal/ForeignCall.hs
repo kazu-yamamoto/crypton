@@ -16,11 +16,12 @@ module Crypto.Internal.ForeignCall (
     pickCall,
 ) where
 
--- | How long a message may be and still be handed to an unsafe foreign call.
--- Four kibibytes is about half a microsecond of work, and it takes in a
--- datagram of any size a network will carry.
+-- | How long a message may be and still be handed to an unsafe foreign call:
+-- the largest TLS 1.3 record, 2^14 + 256 bytes of ciphertext (RFC 8446 5.2),
+-- so every TLS record and every datagram takes the unsafe call.  That is
+-- about two microseconds of work.
 shortMessage :: Int
-shortMessage = 4096
+shortMessage = 16384 + 256
 
 -- | The unsafe import for a message of at most 'shortMessage' bytes, the
 -- safe one otherwise.
