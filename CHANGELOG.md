@@ -1,5 +1,10 @@
 # CHANGELOG for crypton
 
+## 2.3.2
+
+* Unsafe FFI calls for short cipher inputs
+  [#398](https://github.com/kazu-yamamoto/crypton/pull/398)
+
 ## 2.3.1
 
 * Hash: unsafe calls for updates of at most 4 KiB
