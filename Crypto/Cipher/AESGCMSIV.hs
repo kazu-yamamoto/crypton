@@ -45,6 +45,7 @@ import Crypto.Cipher.AES.Primitive
 import Crypto.Cipher.Types
 import Crypto.Error
 import Crypto.Internal.Compat (unsafeDoIO)
+import Crypto.Internal.ForeignCall (pickCall)
 import Crypto.Random
 
 -- 12-byte nonces
@@ -74,7 +75,14 @@ polyvalInit h = Polyval <$> doInit
 
 polyvalUpdate :: ByteArrayAccess ba => Polyval -> ba -> IO ()
 polyvalUpdate (Polyval ctx) bs = B.withByteArray ctx $ \pctx ->
-    B.withByteArray bs $ \pbs -> c_aes_polyval_update pctx pbs sz
+    B.withByteArray bs $ \pbs ->
+        pickCall
+            (B.length bs)
+            c_aes_polyval_update_unsafe
+            c_aes_polyval_update
+            pctx
+            pbs
+            sz
   where
     sz = fromIntegral (B.length bs)
 
@@ -87,6 +95,9 @@ foreign import ccall unsafe "crypton_aes.h crypton_aes_polyval_init"
 
 foreign import ccall "crypton_aes.h crypton_aes_polyval_update"
     c_aes_polyval_update :: Ptr Polyval -> CString -> CUInt -> IO ()
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_polyval_update"
+    c_aes_polyval_update_unsafe :: Ptr Polyval -> CString -> CUInt -> IO ()
 
 foreign import ccall unsafe "crypton_aes.h crypton_aes_polyval_finalize"
     c_aes_polyval_finalize :: Ptr Polyval -> CString -> IO ()

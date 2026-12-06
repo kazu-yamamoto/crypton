@@ -32,6 +32,7 @@ import Crypto.Internal.ByteArray (
  )
 import qualified Crypto.Internal.ByteArray as B
 import Crypto.Internal.Compat
+import Crypto.Internal.ForeignCall
 import Crypto.Internal.Imports
 import Foreign.C.Types
 import Foreign.Ptr
@@ -190,7 +191,10 @@ combine prevSt@(State prevStMem) src
                     -- in pieces the C's uint32_t length can hold; it carries
                     -- the state in ctx, so it can simply be called again
                     B.inCLengths n $ \off len ->
-                        ccrypton_chacha_combine
+                        pickCall
+                            len
+                            ccrypton_chacha_combine_unsafe
+                            ccrypton_chacha_combine
                             (dstPtr `plusPtr` off)
                             ctx
                             (srcPtr `plusPtr` off)
@@ -213,7 +217,10 @@ generate prevSt@(State prevStMem) len
         (out, st) <- B.copyRet prevStMem $ \ctx ->
             B.alloc len $ \dstPtr ->
                 B.inCLengths len $ \off n ->
-                    ccrypton_chacha_generate
+                    pickCall
+                        n
+                        ccrypton_chacha_generate_unsafe
+                        ccrypton_chacha_generate
                         (dstPtr `plusPtr` off)
                         ctx
                         (fromIntegral n)
@@ -232,7 +239,14 @@ generateSimple (StateSimple prevSt) nbBytes = unsafeDoIO $ do
     output <- B.alloc nbBytes $ \dstPtr ->
         B.withByteArray newSt $ \stPtr ->
             B.inCLengths nbBytes $ \off n ->
-                ccrypton_chacha_random 8 (dstPtr `plusPtr` off) stPtr (fromIntegral n)
+                pickCall
+                    n
+                    ccrypton_chacha_random_unsafe
+                    ccrypton_chacha_random
+                    8
+                    (dstPtr `plusPtr` off)
+                    stPtr
+                    (fromIntegral n)
     return (output, StateSimple newSt)
 
 -- | similar to 'generate' but accepts a number of rounds, and always generates
@@ -265,11 +279,22 @@ foreign import ccall unsafe "crypton_xchacha_init"
 foreign import ccall "crypton_chacha_combine"
     ccrypton_chacha_combine :: Ptr Word8 -> Ptr State -> Ptr Word8 -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_chacha_combine"
+    ccrypton_chacha_combine_unsafe
+        :: Ptr Word8 -> Ptr State -> Ptr Word8 -> CUInt -> IO ()
+
 foreign import ccall "crypton_chacha_generate"
     ccrypton_chacha_generate :: Ptr Word8 -> Ptr State -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_chacha_generate"
+    ccrypton_chacha_generate_unsafe :: Ptr Word8 -> Ptr State -> CUInt -> IO ()
+
 foreign import ccall "crypton_chacha_random"
     ccrypton_chacha_random :: Int -> Ptr Word8 -> Ptr StateSimple -> CUInt -> IO ()
+
+foreign import ccall unsafe "crypton_chacha_random"
+    ccrypton_chacha_random_unsafe
+        :: Int -> Ptr Word8 -> Ptr StateSimple -> CUInt -> IO ()
 
 foreign import ccall unsafe "crypton_chacha_counter64"
     ccrypton_chacha_counter64 :: Ptr StateSimple -> IO Word64

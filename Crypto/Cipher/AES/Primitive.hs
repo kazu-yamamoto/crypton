@@ -76,6 +76,7 @@ import Crypto.Internal.ByteArray (
  )
 import qualified Crypto.Internal.ByteArray as B
 import Crypto.Internal.Compat
+import Crypto.Internal.ForeignCall
 import Crypto.Internal.Imports
 
 instance Cipher AES where
@@ -242,7 +243,7 @@ initAES k
 -- | encrypt using Electronic Code Book (ECB)
 {-# NOINLINE encryptECB #-}
 encryptECB :: ByteArray ba => AES -> ba -> ba
-encryptECB = doECB c_aes_encrypt_ecb
+encryptECB = doECB c_aes_encrypt_ecb_unsafe c_aes_encrypt_ecb
 
 -- | encrypt using Cipher Block Chaining (CBC)
 {-# NOINLINE encryptCBC #-}
@@ -256,7 +257,7 @@ encryptCBC
     -- ^ plaintext
     -> ba
     -- ^ ciphertext
-encryptCBC = doCBC c_aes_encrypt_cbc
+encryptCBC = doCBC c_aes_encrypt_cbc_unsafe c_aes_encrypt_cbc
 
 -- | encrypt using Counter mode (CTR)
 --
@@ -282,7 +283,15 @@ encryptCTR ctx iv input
     | otherwise = B.allocAndFreeze len doEncrypt
   where
     doEncrypt o = withKeyAndIV ctx iv $ \k v -> withByteArray input $ \i ->
-        c_aes_encrypt_ctr (castPtr o) k v i (fromIntegral len)
+        pickCall
+            len
+            c_aes_encrypt_ctr_unsafe
+            c_aes_encrypt_ctr
+            (castPtr o)
+            k
+            v
+            i
+            (fromIntegral len)
     len = B.length input
 
 -- | encrypt using XTS
@@ -302,17 +311,17 @@ encryptXTS
     -- ^ input to encrypt
     -> ba
     -- ^ output encrypted
-encryptXTS = doXTS c_aes_encrypt_xts
+encryptXTS = doXTS c_aes_encrypt_xts_unsafe c_aes_encrypt_xts
 
 -- | decrypt using Electronic Code Book (ECB)
 {-# NOINLINE decryptECB #-}
 decryptECB :: ByteArray ba => AES -> ba -> ba
-decryptECB = doECB c_aes_decrypt_ecb
+decryptECB = doECB c_aes_decrypt_ecb_unsafe c_aes_decrypt_ecb
 
 -- | decrypt using Cipher block chaining (CBC)
 {-# NOINLINE decryptCBC #-}
 decryptCBC :: ByteArray ba => AES -> IV AES -> ba -> ba
-decryptCBC = doCBC c_aes_decrypt_cbc
+decryptCBC = doCBC c_aes_decrypt_cbc_unsafe c_aes_decrypt_cbc
 
 -- | decrypt using Counter mode (CTR).
 --
@@ -343,7 +352,7 @@ decryptXTS
     -- ^ input to decrypt
     -> ba
     -- ^ output decrypted
-decryptXTS = doXTS c_aes_decrypt_xts
+decryptXTS = doXTS c_aes_decrypt_xts_unsafe c_aes_decrypt_xts
 
 -- | encrypt/decrypt using Counter mode (32-bit wrapping used in AES-GCM-SIV)
 {-# NOINLINE combineC32 #-}
@@ -366,7 +375,15 @@ combineC32 ctx iv input
     | otherwise = B.allocAndFreeze len doEncrypt
   where
     doEncrypt o = withKeyAndIV ctx iv $ \k v -> withByteArray input $ \i ->
-        c_aes_encrypt_c32 (castPtr o) k v i (fromIntegral len)
+        pickCall
+            len
+            c_aes_encrypt_c32_unsafe
+            c_aes_encrypt_c32
+            (castPtr o)
+            k
+            v
+            i
+            (fromIntegral len)
     len = B.length input
 
 -- | What the AES modes say when a message cannot be given to the C, whose
@@ -387,10 +404,11 @@ tooLongMessage =
 doECB
     :: ByteArray ba
     => (Ptr b -> Ptr AES -> CString -> CUInt -> IO ())
+    -> (Ptr b -> Ptr AES -> CString -> CUInt -> IO ())
     -> AES
     -> ba
     -> ba
-doECB f ctx input
+doECB fs fl ctx input
     | B.overCLength nbBlocks = error tooLongMessage
     | len == 0 = B.empty
     | r /= 0 =
@@ -401,7 +419,7 @@ doECB f ctx input
         B.allocAndFreeze len $ \o ->
             keyToPtr ctx $ \k ->
                 withByteArray input $ \i ->
-                    f (castPtr o) k i (fromIntegral nbBlocks)
+                    pickCall len fs fl (castPtr o) k i (fromIntegral nbBlocks)
   where
     (nbBlocks, r) = len `quotRem` 16
     len = B.length input
@@ -414,11 +432,12 @@ ivLengthMessage n = "AES error: IV length must be block size (16). Its length is
 doCBC
     :: ByteArray ba
     => (Ptr b -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ())
+    -> (Ptr b -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ())
     -> AES
     -> IV AES
     -> ba
     -> ba
-doCBC f ctx (IV iv) input
+doCBC fs fl ctx (IV iv) input
     | B.overCLength nbBlocks = error tooLongMessage
     | B.length iv /= 16 = error (ivLengthMessage (B.length iv))
     | len == 0 = B.empty
@@ -429,7 +448,7 @@ doCBC f ctx (IV iv) input
     | otherwise = B.allocAndFreeze len $ \o ->
         withKeyAndIV ctx iv $ \k v ->
             withByteArray input $ \i ->
-                f (castPtr o) k v i (fromIntegral nbBlocks)
+                pickCall len fs fl (castPtr o) k v i (fromIntegral nbBlocks)
   where
     (nbBlocks, r) = len `quotRem` 16
     len = B.length input
@@ -438,12 +457,13 @@ doCBC f ctx (IV iv) input
 doXTS
     :: ByteArray ba
     => (Ptr b -> Ptr AES -> Ptr AES -> Ptr Word8 -> CUInt -> CString -> CUInt -> IO ())
+    -> (Ptr b -> Ptr AES -> Ptr AES -> Ptr Word8 -> CUInt -> CString -> CUInt -> IO ())
     -> (AES, AES)
     -> IV AES
     -> Word32
     -> ba
     -> ba
-doXTS f (key1, key2) iv spoint input
+doXTS fs fl (key1, key2) iv spoint input
     | B.overCLength nbBlocks = error tooLongMessage
     | B.length iv /= 16 = error (ivLengthMessage (B.length iv))
     | len == 0 = B.empty
@@ -452,7 +472,17 @@ doXTS f (key1, key2) iv spoint input
             "Encryption error: input length must be a multiple of block size (16) for now. Its length is: "
                 ++ (show len)
     | otherwise = B.allocAndFreeze len $ \o -> withKey2AndIV key1 key2 iv $ \k1 k2 v -> withByteArray input $ \i ->
-        f (castPtr o) k1 k2 v (fromIntegral spoint) i (fromIntegral nbBlocks)
+        pickCall
+            len
+            fs
+            fl
+            (castPtr o)
+            k1
+            k2
+            v
+            (fromIntegral spoint)
+            i
+            (fromIntegral nbBlocks)
   where
     (nbBlocks, r) = len `quotRem` 16
     len = B.length input
@@ -467,14 +497,15 @@ gcmInit :: ByteArrayAccess iv => AES -> iv -> AESGCM
 gcmInit ctx iv = unsafeDoIO $ do
     sm <- B.alloc sizeGCM $ \gcmStPtr ->
         withKeyAndIV ctx iv $ \k v ->
-            c_aes_gcm_init (castPtr gcmStPtr) k v (fromIntegral $ B.length iv)
+            pickCall
+                (B.length iv)
+                c_aes_gcm_init_unsafe
+                c_aes_gcm_init
+                (castPtr gcmStPtr)
+                k
+                v
+                (fromIntegral $ B.length iv)
     return $ AESGCM sm
-
--- | How long a message may be and still be handed to an unsafe foreign call.
--- Four kibibytes is about half a microsecond of work, and it takes in a
--- datagram of any size a network will carry.
-shortMessage :: Int
-shortMessage = 4096
 
 -- | The part of a GCM state the key alone determines: H, which is the key
 -- applied to a block of zeroes, and the table of its multiples.  That is 256
@@ -665,7 +696,13 @@ gcmAppendAAD gcmSt input = unsafeDoIO doAppend
         withNewGCMSt gcmSt $ \gcmStPtr ->
             withByteArray input $ \i ->
                 B.inCLengths (B.length input) $ \off n ->
-                    c_aes_gcm_aad gcmStPtr (i `plusPtr` off) (fromIntegral n)
+                    pickCall
+                        n
+                        c_aes_gcm_aad_unsafe
+                        c_aes_gcm_aad
+                        gcmStPtr
+                        (i `plusPtr` off)
+                        (fromIntegral n)
 
 -- | append data to encrypt and append to the GCM context
 --
@@ -682,7 +719,10 @@ gcmAppendEncrypt ctx gcm input
         B.alloc len $ \o ->
             withByteArray input $ \i ->
                 B.inCLengths len $ \off n ->
-                    c_aes_gcm_encrypt
+                    pickCall
+                        n
+                        c_aes_gcm_encrypt_unsafe
+                        c_aes_gcm_encrypt
                         (castPtr o `plusPtr` off)
                         gcmStPtr
                         aesPtr
@@ -704,7 +744,10 @@ gcmAppendDecrypt ctx gcm input
         B.alloc len $ \o ->
             withByteArray input $ \i ->
                 B.inCLengths len $ \off n ->
-                    c_aes_gcm_decrypt
+                    pickCall
+                        n
+                        c_aes_gcm_decrypt_unsafe
+                        c_aes_gcm_decrypt
                         (castPtr o `plusPtr` off)
                         gcmStPtr
                         aesPtr
@@ -779,7 +822,14 @@ ocbAppendAAD ctx ocb input
   where
     doAppend ocbStPtr aesPtr =
         withByteArray input $ \i ->
-            c_aes_ocb_aad ocbStPtr aesPtr i (fromIntegral $ B.length input)
+            pickCall
+                (B.length input)
+                c_aes_ocb_aad_unsafe
+                c_aes_ocb_aad
+                ocbStPtr
+                aesPtr
+                i
+                (fromIntegral $ B.length input)
 
 -- | append data to encrypt and append to the OCB context
 --
@@ -795,7 +845,15 @@ ocbAppendEncrypt ctx ocb input
     doEnc ocbStPtr aesPtr =
         B.alloc len $ \o ->
             withByteArray input $ \i ->
-                c_aes_ocb_encrypt (castPtr o) ocbStPtr aesPtr i (fromIntegral len)
+                pickCall
+                    len
+                    c_aes_ocb_encrypt_unsafe
+                    c_aes_ocb_encrypt
+                    (castPtr o)
+                    ocbStPtr
+                    aesPtr
+                    i
+                    (fromIntegral len)
 
 -- | append data to decrypt and append to the OCB context
 --
@@ -811,7 +869,15 @@ ocbAppendDecrypt ctx ocb input
     doDec ocbStPtr aesPtr =
         B.alloc len $ \o ->
             withByteArray input $ \i ->
-                c_aes_ocb_decrypt (castPtr o) ocbStPtr aesPtr i (fromIntegral len)
+                pickCall
+                    len
+                    c_aes_ocb_decrypt_unsafe
+                    c_aes_ocb_decrypt
+                    (castPtr o)
+                    ocbStPtr
+                    aesPtr
+                    i
+                    (fromIntegral len)
 
 -- | Generate the Tag from OCB context
 {-# NOINLINE ocbFinish #-}
@@ -873,7 +939,15 @@ ccmAppendAAD ctx ccm input
     | otherwise = unsafeDoIO $ snd <$> withCCMKeyAndCopySt ctx ccm doAppend
   where
     doAppend ccmStPtr aesPtr =
-        withByteArray input $ \i -> c_aes_ccm_aad ccmStPtr aesPtr i (fromIntegral $ B.length input)
+        withByteArray input $ \i ->
+            pickCall
+                (B.length input)
+                c_aes_ccm_aad_unsafe
+                c_aes_ccm_aad
+                ccmStPtr
+                aesPtr
+                i
+                (fromIntegral $ B.length input)
 
 -- | append data to encrypt and append to the CCM context
 --
@@ -894,7 +968,15 @@ ccmEncrypt ctx ccm input
     cbcmacAndIv ccmStPtr aesPtr =
         B.allocRet len $ \o ->
             withByteArray input $ \i ->
-                c_aes_ccm_encrypt (castPtr o) ccmStPtr aesPtr i (fromIntegral len)
+                pickCall
+                    len
+                    c_aes_ccm_encrypt_unsafe
+                    c_aes_ccm_encrypt
+                    (castPtr o)
+                    ccmStPtr
+                    aesPtr
+                    i
+                    (fromIntegral len)
 
 -- | append data to decrypt and append to the CCM context
 --
@@ -911,7 +993,16 @@ ccmDecrypt ctx ccm input
     cbcmacAndIv ccmStPtr aesPtr =
         B.alloc len $ \o ->
             withByteArray input $ \i ->
-                void $ c_aes_ccm_decrypt (castPtr o) ccmStPtr aesPtr i (fromIntegral len)
+                void $
+                    pickCall
+                        len
+                        c_aes_ccm_decrypt_unsafe
+                        c_aes_ccm_decrypt
+                        (castPtr o)
+                        ccmStPtr
+                        aesPtr
+                        i
+                        (fromIntegral len)
 
 -- | Generate the Tag from CCM context.  A context that was misused (the
 -- additional data given twice, the message in pieces or of another length)
@@ -924,37 +1015,67 @@ ccmFinish ctx ccm taglen = AuthTag $ if ok == 1 then B.take taglen t else B.empt
         fst <$> withCCMKeyAndCopySt ctx ccm (c_aes_ccm_finish (castPtr p))
 
 ------------------------------------------------------------------------
-foreign import ccall "crypton_aes.h crypton_aes_initkey"
+foreign import ccall unsafe "crypton_aes.h crypton_aes_initkey"
     c_aes_init :: Ptr AES -> CString -> CUInt -> IO ()
 
 foreign import ccall "crypton_aes.h crypton_aes_encrypt_ecb"
     c_aes_encrypt_ecb :: CString -> Ptr AES -> CString -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_aes.h crypton_aes_encrypt_ecb"
+    c_aes_encrypt_ecb_unsafe :: CString -> Ptr AES -> CString -> CUInt -> IO ()
+
 foreign import ccall "crypton_aes.h crypton_aes_decrypt_ecb"
     c_aes_decrypt_ecb :: CString -> Ptr AES -> CString -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_aes.h crypton_aes_decrypt_ecb"
+    c_aes_decrypt_ecb_unsafe :: CString -> Ptr AES -> CString -> CUInt -> IO ()
+
 foreign import ccall "crypton_aes.h crypton_aes_encrypt_cbc"
     c_aes_encrypt_cbc
+        :: CString -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ()
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_encrypt_cbc"
+    c_aes_encrypt_cbc_unsafe
         :: CString -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ()
 
 foreign import ccall "crypton_aes.h crypton_aes_decrypt_cbc"
     c_aes_decrypt_cbc
         :: CString -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_aes.h crypton_aes_decrypt_cbc"
+    c_aes_decrypt_cbc_unsafe
+        :: CString -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ()
+
 foreign import ccall "crypton_aes.h crypton_aes_encrypt_xts"
     c_aes_encrypt_xts
+        :: CString -> Ptr AES -> Ptr AES -> Ptr Word8 -> CUInt -> CString -> CUInt -> IO ()
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_encrypt_xts"
+    c_aes_encrypt_xts_unsafe
         :: CString -> Ptr AES -> Ptr AES -> Ptr Word8 -> CUInt -> CString -> CUInt -> IO ()
 
 foreign import ccall "crypton_aes.h crypton_aes_decrypt_xts"
     c_aes_decrypt_xts
         :: CString -> Ptr AES -> Ptr AES -> Ptr Word8 -> CUInt -> CString -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_aes.h crypton_aes_decrypt_xts"
+    c_aes_decrypt_xts_unsafe
+        :: CString -> Ptr AES -> Ptr AES -> Ptr Word8 -> CUInt -> CString -> CUInt -> IO ()
+
 foreign import ccall "crypton_aes.h crypton_aes_encrypt_ctr"
     c_aes_encrypt_ctr
         :: CString -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_aes.h crypton_aes_encrypt_ctr"
+    c_aes_encrypt_ctr_unsafe
+        :: CString -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ()
+
 foreign import ccall "crypton_aes.h crypton_aes_encrypt_c32"
     c_aes_encrypt_c32
+        :: CString -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ()
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_encrypt_c32"
+    c_aes_encrypt_c32_unsafe
         :: CString -> Ptr AES -> Ptr Word8 -> CString -> CUInt -> IO ()
 
 foreign import ccall unsafe "crypton_aes.h crypton_aes_gcm_key_init"
@@ -1085,52 +1206,88 @@ foreign import ccall unsafe "crypton_aes.h crypton_aes_gcm_full_encrypt_mask"
 foreign import ccall "crypton_aes.h crypton_aes_gcm_init"
     c_aes_gcm_init :: Ptr AESGCM -> Ptr AES -> Ptr Word8 -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_aes.h crypton_aes_gcm_init"
+    c_aes_gcm_init_unsafe :: Ptr AESGCM -> Ptr AES -> Ptr Word8 -> CUInt -> IO ()
+
 foreign import ccall "crypton_aes.h crypton_aes_gcm_aad"
     c_aes_gcm_aad :: Ptr AESGCM -> CString -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_aes.h crypton_aes_gcm_aad"
+    c_aes_gcm_aad_unsafe :: Ptr AESGCM -> CString -> CUInt -> IO ()
+
 foreign import ccall "crypton_aes.h crypton_aes_gcm_encrypt"
     c_aes_gcm_encrypt
+        :: CString -> Ptr AESGCM -> Ptr AES -> CString -> CUInt -> IO ()
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_gcm_encrypt"
+    c_aes_gcm_encrypt_unsafe
         :: CString -> Ptr AESGCM -> Ptr AES -> CString -> CUInt -> IO ()
 
 foreign import ccall "crypton_aes.h crypton_aes_gcm_decrypt"
     c_aes_gcm_decrypt
         :: CString -> Ptr AESGCM -> Ptr AES -> CString -> CUInt -> IO ()
 
-foreign import ccall "crypton_aes.h crypton_aes_gcm_finish"
+foreign import ccall unsafe "crypton_aes.h crypton_aes_gcm_decrypt"
+    c_aes_gcm_decrypt_unsafe
+        :: CString -> Ptr AESGCM -> Ptr AES -> CString -> CUInt -> IO ()
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_gcm_finish"
     c_aes_gcm_finish :: CString -> Ptr AESGCM -> Ptr AES -> IO ()
 
-foreign import ccall "crypton_aes.h crypton_aes_ocb_init"
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ocb_init"
     c_aes_ocb_init
         :: Ptr AESOCB -> Ptr AES -> Ptr Word8 -> CUInt -> CUInt -> IO ()
 
 foreign import ccall "crypton_aes.h crypton_aes_ocb_aad"
     c_aes_ocb_aad :: Ptr AESOCB -> Ptr AES -> CString -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ocb_aad"
+    c_aes_ocb_aad_unsafe :: Ptr AESOCB -> Ptr AES -> CString -> CUInt -> IO ()
+
 foreign import ccall "crypton_aes.h crypton_aes_ocb_encrypt"
     c_aes_ocb_encrypt
+        :: CString -> Ptr AESOCB -> Ptr AES -> CString -> CUInt -> IO ()
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ocb_encrypt"
+    c_aes_ocb_encrypt_unsafe
         :: CString -> Ptr AESOCB -> Ptr AES -> CString -> CUInt -> IO ()
 
 foreign import ccall "crypton_aes.h crypton_aes_ocb_decrypt"
     c_aes_ocb_decrypt
         :: CString -> Ptr AESOCB -> Ptr AES -> CString -> CUInt -> IO ()
 
-foreign import ccall "crypton_aes.h crypton_aes_ocb_finish"
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ocb_decrypt"
+    c_aes_ocb_decrypt_unsafe
+        :: CString -> Ptr AESOCB -> Ptr AES -> CString -> CUInt -> IO ()
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ocb_finish"
     c_aes_ocb_finish :: CString -> Ptr AESOCB -> Ptr AES -> IO ()
 
-foreign import ccall "crypton_aes.h crypton_aes_ccm_init"
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ccm_init"
     c_aes_ccm_init
         :: Ptr AESCCM -> Ptr AES -> Ptr Word8 -> CUInt -> CUInt -> CInt -> CInt -> IO ()
 
 foreign import ccall "crypton_aes.h crypton_aes_ccm_aad"
     c_aes_ccm_aad :: Ptr AESCCM -> Ptr AES -> CString -> CUInt -> IO ()
 
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ccm_aad"
+    c_aes_ccm_aad_unsafe :: Ptr AESCCM -> Ptr AES -> CString -> CUInt -> IO ()
+
 foreign import ccall "crypton_aes.h crypton_aes_ccm_encrypt"
     c_aes_ccm_encrypt
+        :: CString -> Ptr AESCCM -> Ptr AES -> CString -> CUInt -> IO CInt
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ccm_encrypt"
+    c_aes_ccm_encrypt_unsafe
         :: CString -> Ptr AESCCM -> Ptr AES -> CString -> CUInt -> IO CInt
 
 foreign import ccall "crypton_aes.h crypton_aes_ccm_decrypt"
     c_aes_ccm_decrypt
         :: CString -> Ptr AESCCM -> Ptr AES -> CString -> CUInt -> IO CInt
 
-foreign import ccall "crypton_aes.h crypton_aes_ccm_finish"
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ccm_decrypt"
+    c_aes_ccm_decrypt_unsafe
+        :: CString -> Ptr AESCCM -> Ptr AES -> CString -> CUInt -> IO CInt
+
+foreign import ccall unsafe "crypton_aes.h crypton_aes_ccm_finish"
     c_aes_ccm_finish :: CString -> Ptr AESCCM -> Ptr AES -> IO CInt

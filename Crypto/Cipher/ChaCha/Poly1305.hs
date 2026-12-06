@@ -30,6 +30,7 @@ import Crypto.Error
 import Crypto.Internal.ByteArray (ByteArray, ByteArrayAccess)
 import qualified Crypto.Internal.ByteArray as B
 import Crypto.Internal.Compat (unsafeDoIO)
+import Crypto.Internal.ForeignCall (shortMessage)
 import Crypto.Internal.Imports
 import Foreign.C.Types (CInt (..), CUInt (..))
 import Foreign.Ptr (Ptr, plusPtr)
@@ -201,13 +202,6 @@ validNonce n = B.length n == 12
 
 badTag :: Int -> Bool
 badTag t = t /= 16
-
--- | An unsafe call keeps a capability for as long as it runs, so it is only
--- for a message short enough that the run is short.  Four kibibytes is what
--- the AES side uses, and it takes in a datagram of any size a network will
--- carry.
-shortMessage :: Int
-shortMessage = 4096
 
 callE :: Int -> CEncrypt
 callE n
