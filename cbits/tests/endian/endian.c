@@ -96,6 +96,34 @@ static void fill(void) {
     } while (0)
 
 /*
+ * finalize_prefix hashes the first n of len bytes in constant time: it runs
+ * to the end of len whatever n is, and keeps the digest of the block that
+ * holds the end of the first n.  The blocks after that one still go through
+ * select_digest with nothing selected, which is where MD5 once wrote its
+ * digest back byte-swapped on a big-endian host, so short prefixes of long
+ * inputs are among the ones asked about.
+ */
+static const uint32_t prefixes[][2] = {{0, 0}, {64, 0}, {64, 64}, {200, 10},
+                                       {200, 100}, {200, 200}, {255, 1},
+                                       {255, 128}, {1000, 3}};
+
+#define PREFIX(nm, ctxt, initcall, fincall, outlen)                          \
+    do {                                                                    \
+        size_t pi;                                                          \
+        for (pi = 0; pi < sizeof prefixes / sizeof *prefixes; pi++) {       \
+            const uint32_t len = prefixes[pi][0], n = prefixes[pi][1];      \
+            ctxt ctx;                                                       \
+            uint8_t out[outlen];                                            \
+            char nmbuf[128];                                                \
+            initcall;                                                       \
+            fincall;                                                        \
+            snprintf(nmbuf, sizeof nmbuf, "%s-prefix/%u/%u", nm,            \
+                     (unsigned) len, (unsigned) n);                         \
+            answer(nmbuf, out, outlen);                                     \
+        }                                                                   \
+    } while (0)
+
+/*
  * AES, which reaches further into the byte order than the hashes above do.
  *
  * The portable implementation keeps its schedule as 64-bit words and reads
@@ -273,10 +301,20 @@ int main(int argc, char **argv) {
     HASH("whirlpool", struct whirlpool_ctx, crypton_whirlpool_init(&ctx),
          crypton_whirlpool_update(&ctx, buf, (uint32_t)lengths[li]),
          crypton_whirlpool_finalize(&ctx, out), 64);
+    PREFIX("md5", struct md5_ctx, crypton_md5_init(&ctx),
+           crypton_md5_finalize_prefix(&ctx, buf, len, n, out), 16);
+    PREFIX("sha1", struct sha1_ctx, crypton_sha1_init(&ctx),
+           crypton_sha1_finalize_prefix(&ctx, buf, len, n, out), 20);
+    PREFIX("sha256", struct sha256_ctx, crypton_sha256_init(&ctx),
+           crypton_sha256_finalize_prefix(&ctx, buf, len, n, out), 32);
+    PREFIX("sha512", struct sha512_ctx, crypton_sha512_init(&ctx),
+           crypton_sha512_finalize_prefix(&ctx, buf, len, n, out), 64);
 
     /* The stream ciphers and the one-time authenticator.  Each reads its key
      * and its input a word at a time and writes its output the same way, so
-     * the byte order shows in the answer rather than in a length field. */
+     * the byte order shows in the answer rather than in a length field.
+     * The first block alone cannot show a block counter that steps the wrong
+     * way, so a stream longer than a block answers its last 64 bytes too. */
     {
         size_t li;
         for (li = 0; li < sizeof lengths / sizeof *lengths; li++) {
@@ -296,11 +334,19 @@ int main(int argc, char **argv) {
             crypton_chacha_combine(outbuf, &cctx, buf, (uint32_t)lengths[li]);
             snprintf(nmbuf, sizeof nmbuf, "chacha20/%zu", lengths[li]);
             answer(nmbuf, outbuf, lengths[li] < 64 ? lengths[li] : 64);
+            if (lengths[li] > 64) {
+                snprintf(nmbuf, sizeof nmbuf, "chacha20/%zu/tail", lengths[li]);
+                answer(nmbuf, outbuf + lengths[li] - 64, 64);
+            }
 
             crypton_salsa_init(&sctx, 20, sizeof key, key, sizeof iv, iv);
             crypton_salsa_combine(outbuf, &sctx, buf, (uint32_t)lengths[li]);
             snprintf(nmbuf, sizeof nmbuf, "salsa20/%zu", lengths[li]);
             answer(nmbuf, outbuf, lengths[li] < 64 ? lengths[li] : 64);
+            if (lengths[li] > 64) {
+                snprintf(nmbuf, sizeof nmbuf, "salsa20/%zu/tail", lengths[li]);
+                answer(nmbuf, outbuf + lengths[li] - 64, 64);
+            }
 
             for (i = 0; i < sizeof pkey; i++) pkey[i] = (uint8_t)(i * 13 + 7);
             crypton_poly1305_init(&pctx, &pkey);
@@ -308,6 +354,50 @@ int main(int argc, char **argv) {
             crypton_poly1305_finalize(mac, &pctx);
             snprintf(nmbuf, sizeof nmbuf, "poly1305/%zu", lengths[li]);
             answer(nmbuf, mac, sizeof mac);
+        }
+    }
+
+    /* The block counter, set and read through the functions the Haskell side
+     * calls, at values either side of 2^32 so that the carry into d[13] is
+     * asked about as well.  The counter read back is answered little-endian. */
+    {
+        static const uint64_t counters[] = {0, 1, 0xffffffffULL,
+                                            0x100000000ULL,
+                                            0x0123456789abcdefULL};
+        size_t ci;
+        for (ci = 0; ci < sizeof counters / sizeof *counters; ci++) {
+            crypton_chacha_state st;
+            uint8_t key[32], iv[8], blk[64], next[8];
+            char nmbuf[128];
+            uint64_t c;
+            size_t i;
+
+            for (i = 0; i < sizeof key; i++) key[i] = (uint8_t)(i * 11 + 3);
+            for (i = 0; i < sizeof iv; i++) iv[i] = (uint8_t)(i * 5 + 1);
+            crypton_chacha_init_core(&st, sizeof key, key, sizeof iv, iv);
+            crypton_chacha_set_counter64(&st, counters[ci]);
+            crypton_chacha_generate_simple_block(blk, &st, 20);
+            snprintf(nmbuf, sizeof nmbuf, "chacha20-counter64/%llx",
+                     (unsigned long long) counters[ci]);
+            answer(nmbuf, blk, sizeof blk);
+
+            c = crypton_chacha_counter64(&st);
+            for (i = 0; i < sizeof next; i++) next[i] = (uint8_t)(c >> (8 * i));
+            snprintf(nmbuf, sizeof nmbuf, "chacha20-counter64/%llx/next",
+                     (unsigned long long) counters[ci]);
+            answer(nmbuf, next, sizeof next);
+
+            crypton_chacha_set_counter32(&st, (uint32_t) counters[ci]);
+            crypton_chacha_generate_simple_block(blk, &st, 20);
+            snprintf(nmbuf, sizeof nmbuf, "chacha20-counter32/%llx",
+                     (unsigned long long) counters[ci]);
+            answer(nmbuf, blk, sizeof blk);
+
+            c = crypton_chacha_counter32(&st);
+            for (i = 0; i < 4; i++) next[i] = (uint8_t)(c >> (8 * i));
+            snprintf(nmbuf, sizeof nmbuf, "chacha20-counter32/%llx/next",
+                     (unsigned long long) counters[ci]);
+            answer(nmbuf, next, 4);
         }
     }
 
