@@ -980,6 +980,9 @@ library
         if arch(i386)
             cc-options: -msse2
 
+    if arch(wasm32)
+        cc-options: -DARGON2_NO_THREADS
+
     if os(windows)
         cpp-options:     -DWINDOWS
         other-modules:   Crypto.Random.Entropy.Windows

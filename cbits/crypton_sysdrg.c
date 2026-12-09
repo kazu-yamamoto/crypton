@@ -292,7 +292,8 @@ static void thread_free(void *p)
 	}
 }
 
-#ifndef _WIN32
+/* WASI has no fork */
+#if !defined(_WIN32) && !defined(__wasi__)
 static void after_fork_in_child(void)
 {
 	__atomic_add_fetch(&generation_count, 1, __ATOMIC_RELEASE);
@@ -374,7 +375,9 @@ static BOOL CALLBACK init_slot(PINIT_ONCE o, PVOID p, PVOID *c)
 static void init_slot(void)
 {
 	pthread_key_create(&thread_slot, thread_free);
+#ifndef __wasi__
 	pthread_atfork(NULL, NULL, after_fork_in_child);
+#endif
 }
 #endif
 
