@@ -30,6 +30,7 @@ module Crypto.PubKey.Curve448 (
 
 import Crypto.Debug (DebugShow (..), debugShowBytes)
 import Data.Word
+import Foreign.C.Types (CInt (..))
 import Foreign.Ptr
 
 import Crypto.Error
@@ -100,7 +101,7 @@ dh (PublicKey pub) (SecretKey sec) = DhSecret
     $ \result ->
         withByteArray sec $ \psec ->
             withByteArray pub $ \ppub ->
-                decaf_x448 result ppub psec
+                () <$ decaf_x448 result ppub psec
 {-# NOINLINE dh #-}
 
 -- | Create a public key from a secret key
@@ -127,7 +128,7 @@ foreign import ccall "crypton_decaf_x448"
         -- ^ basepoint
         -> Ptr Word8
         -- ^ secret
-        -> IO ()
+        -> IO CInt
 
 foreign import ccall "crypton_decaf_x448_derive_public_key"
     decaf_x448_derive_public_key

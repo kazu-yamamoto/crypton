@@ -17,8 +17,8 @@
 
 #include "curve25519/x25519.h"
 
-void crypton_curve25519_donna(uint8_t *mypublic, const uint8_t *secret,
-                              const uint8_t *basepoint);
+int crypton_curve25519_donna(uint8_t *mypublic, const uint8_t *secret,
+                             const uint8_t *basepoint);
 
 /* The assembly takes four little-endian 64-bit words, which is the same bits
  * as the 32 little-endian bytes RFC 7748 sends, so the two cross by copying
