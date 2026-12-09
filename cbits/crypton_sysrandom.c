@@ -48,6 +48,9 @@
 #include <sys/random.h>
 #define CRYPTON_SYSRANDOM_GETENTROPY 1
 #endif
+#elif defined(__wasi__)
+#include <sys/random.h>
+#define CRYPTON_SYSRANDOM_GETENTROPY 1
 #endif
 
 /* getentropy(3) refuses more than 256 bytes in one call. */
