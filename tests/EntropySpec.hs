@@ -13,6 +13,7 @@ import qualified Data.ByteString as BS
 import Data.Maybe (catMaybes)
 import Foreign.Marshal.Alloc (allocaBytes)
 import Test.Hspec
+import Utils (needsInt64)
 
 import Crypto.Random.Entropy (EntropyError (..), getEntropy)
 import Crypto.Random.Entropy.Unsafe (
@@ -59,11 +60,13 @@ spec = describe "the system entropy source" $ do
     -- an empty buffer was allocated for these and then written into
     it "refuses a negative length" $ do
         (getEntropy (-1) :: IO BS.ByteString) `shouldThrow` anyErrorCall
-        (getEntropy (negate (2 ^ (32 :: Int)) + 64) :: IO BS.ByteString)
-            `shouldThrow` anyErrorCall
         bs <- catMaybes `fmap` sequence supportedBackends
         pool <- createEntropyPoolWith 64 bs
         (getEntropyFrom pool (-1) :: IO BS.ByteString) `shouldThrow` anyErrorCall
+    it "refuses a negative length that is 64 modulo 2^32" $ do
+        needsInt64
+        (getEntropy (negate (2 ^ (32 :: Int)) + 64) :: IO BS.ByteString)
+            `shouldThrow` anyErrorCall
 
     -- getEntropyFrom on a pool of size zero used to loop forever
     it "refuses an entropy pool of size zero" $ do
