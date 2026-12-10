@@ -491,7 +491,7 @@ jobs:
       if: matrix.os == 'ubuntu-latest' && matrix.ghc == '9.14'
       run: |
         sudo apt-get update
-        sudo apt-get install -y -qq gcc-powerpc64le-linux-gnu qemu-user-static
+        sudo apt-get install -y -qq gcc-powerpc64le-linux-gnu qemu-user
         cbits/tests/aesdiff/run.sh
 
     # The three implementations that only a 32-bit architecture receives: the
