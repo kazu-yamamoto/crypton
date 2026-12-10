@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include <string.h>
 
-void crypton_curve25519_donna(uint8_t *mypublic, const uint8_t *secret,
-                              const uint8_t *basepoint);
+int crypton_curve25519_donna(uint8_t *mypublic, const uint8_t *secret,
+                             const uint8_t *basepoint);
 
 static uint64_t s0 = 0x243f6a8885a308d3ULL, s1 = 0x13198a2e03707344ULL;
 static uint64_t rnd(void) {
