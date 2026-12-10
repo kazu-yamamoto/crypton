@@ -1,5 +1,14 @@
 # CHANGELOG for crypton
 
+## 2.2.8
+
+Backported from 2.3.3.
+
+* Fix two FFI return types
+  [#401](https://github.com/kazu-yamamoto/crypton/pull/401)
+* Fix ChaCha and the MD5 prefix hashes on big-endian
+  [#400](https://github.com/kazu-yamamoto/crypton/pull/400)
+
 ## 2.2.7
 
 Fixes from the 2026-11 review, backported from the 2.3 series.  Salsa now
