@@ -12,6 +12,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString.Char8 ()
 
 import Test.Hspec
+import Utils (needsInt64)
 
 type VectParams = (ByteString, ByteString, Int, Int)
 
@@ -104,6 +105,7 @@ spec = do
         -- the C takes the count as uint32_t: 2^32 + 1 used to run once,
         -- and 2^32 hit assert(iterations) and aborted
         it "rejects an iteration count above 2^32 - 1 in the fast path" $ do
+            needsInt64
             let big = PBKDF2.Parameters (2 ^ (32 :: Int) + 1) 32
             PBKDF2.tryFastPBKDF2_SHA1 big badPass badSalt `shouldBe` refused
             PBKDF2.tryFastPBKDF2_SHA256 big badPass badSalt `shouldBe` refused
@@ -116,6 +118,7 @@ spec = do
         -- RFC 8018: at most 2^32 - 1 blocks; the fast path used to narrow
         -- the block count to 32 bits and leave the rest of the key unwritten
         it "rejects a key longer than 2^32 - 1 blocks" $ do
+            needsInt64
             let long h = PBKDF2.Parameters 1 ((2 ^ (32 :: Int) - 1) * h + 1)
             PBKDF2.tryGenerate badPrf (long 32) badPass badSalt `shouldBe` refused
             PBKDF2.tryFastPBKDF2_SHA1 (long 20) badPass badSalt `shouldBe` refused

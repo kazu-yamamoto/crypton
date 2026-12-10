@@ -13,9 +13,16 @@ import Data.List
 import Data.Word
 import Prelude
 
-import Control.Monad (unless)
-import Test.Hspec (Expectation, expectationFailure, shouldBe)
+import Control.Monad (unless, when)
+import Data.Bits (finiteBitSize)
+import Test.Hspec (Expectation, expectationFailure, pendingWith, shouldBe)
 import Test.QuickCheck hiding (maxSize)
+
+-- | Lengths and counts of 2^32 and more are 'Int's only where 'Int' has 64
+-- bits; on a 32-bit target such as wasm32 a test of them has nothing to ask.
+needsInt64 :: Expectation
+needsInt64 =
+    when (finiteBitSize (0 :: Int) < 64) $ pendingWith "needs a 64-bit Int"
 
 newtype TestDRG = TestDRG (Word64, Word64, Word64, Word64, Word64)
     deriving (Show, Eq)

@@ -632,11 +632,14 @@ spec = do
         -- it used to be cut to 32 bits, so 2^32 + 3 hashed three bytes
         let msg = B.pack [1 .. 100] :: ByteString
             full = hashWith SHA256 msg
-        it "2^32 + 3 takes the whole input" $
+        it "2^32 + 3 takes the whole input" $ do
+            needsInt64
             hashPrefixWith SHA256 msg (2 ^ (32 :: Int) + 3) `shouldBe` full
-        it "2^32 takes the whole input" $
+        it "2^32 takes the whole input" $ do
+            needsInt64
             hashPrefixWith SHA256 msg (2 ^ (32 :: Int)) `shouldBe` full
-        it "-2^32 + 3 takes the whole input" $
+        it "-2^32 + 3 takes the whole input" $ do
+            needsInt64
             hashPrefixWith SHA256 msg (3 - 2 ^ (32 :: Int)) `shouldBe` full
         it "-1 takes the whole input" $
             hashPrefixWith SHA256 msg (-1) `shouldBe` full

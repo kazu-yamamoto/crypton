@@ -16,12 +16,13 @@ module SysDRGSpec (spec) where
 import Control.Concurrent (
     forkIO,
     getNumCapabilities,
+    rtsSupportsBoundThreads,
     setNumCapabilities,
     yield,
  )
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (bracket_, finally)
-import Control.Monad (forM, forM_)
+import Control.Monad (forM, forM_, unless)
 import qualified Data.ByteString as BS
 import Data.List (group, nub, sort)
 import Test.Hspec
@@ -57,6 +58,9 @@ inMode m = bracket_ (setSystemRandomMode m) (setSystemRandomMode SystemRandomPer
 generator :: SystemRandomMode -> Spec
 generator mode = around_ (inMode mode) $ do
     it "runs on more than one capability, or the rest proves little" $ do
+        -- a single-threaded build (wasm32 has nothing else) cannot; a
+        -- threaded one with one capability is a mistake in the suite
+        unless rtsSupportsBoundThreads $ pendingWith "needs -threaded"
         n <- getNumCapabilities
         n `shouldSatisfy` (> 1)
 
