@@ -3,8 +3,8 @@
 #include "tests/ct/ct.h"
 #include <string.h>
 
-void crypton_curve25519_donna(uint8_t *mypublic, const uint8_t *secret,
-                              const uint8_t *basepoint);
+int crypton_curve25519_donna(uint8_t *mypublic, const uint8_t *secret,
+                             const uint8_t *basepoint);
 
 int main(void) {
     uint8_t sec[32], base[32], out[32];
