@@ -97,7 +97,7 @@ static inline void store_le32(uint8_t *dst, const uint32_t v)
 
 static inline void xor_le32(uint8_t *dst, const uint32_t v)
 {
-	store_le32(dst, le32_to_cpu(load_le32(dst)) ^ v);
+	store_le32(dst, load_le32(dst) ^ v);
 }
 
 static inline void store_be32(uint8_t *dst, const uint32_t v)

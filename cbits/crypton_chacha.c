@@ -40,9 +40,10 @@
  * chacha_neon.c, SSE2 in chacha_sse2.c.  Both present the same two entry
  * points, so there is one path here.
  *
- * The state words are held little-endian -- the core below reads them
- * without converting -- so the vector versions, which also do not convert,
- * are left out on a big-endian machine.
+ * The state words are held in host order, and the core below writes each
+ * output word through cpu_to_le32.  The vector versions store their lanes
+ * as they are, which is the right byte order only on a little-endian
+ * machine, so they are left out on a big-endian one.
  */
 #if (defined(WITH_ARMV8_NEON) && !defined(__AARCH64EB__)) || defined(WITH_X86_SSE2)
 #define CHACHA_SIMD 1
@@ -363,12 +364,8 @@ void crypton_chacha_combine(uint8_t *dst, crypton_chacha_context *ctx, const uin
 	for (; bytes >= 64; bytes -= 64, src += 64, dst += 64) {
 		/* generate new chunk and update state */
 		chacha_core(ctx->nb_rounds, &out, st);
-		uint32_t t0 = le32_to_cpu(st->d[12]);
-		st->d[12] = cpu_to_le32(t0 + 1);
-		if (st->d[12] == 0) {
-			uint32_t t1 = le32_to_cpu(st->d[13]);
-			st->d[13] = cpu_to_le32(t1 + 1);
-		}
+		if (++st->d[12] == 0)
+			++st->d[13];
 
 		for (i = 0; i < 64; ++i)
 			dst[i] = src[i] ^ out.b[i];
@@ -377,12 +374,8 @@ void crypton_chacha_combine(uint8_t *dst, crypton_chacha_context *ctx, const uin
 	if (bytes > 0) {
 		/* generate new chunk and update state */
 		chacha_core(ctx->nb_rounds, &out, st);
-		uint32_t t0 = le32_to_cpu(st->d[12]);
-		st->d[12] = cpu_to_le32(t0 + 1);
-		if (st->d[12] == 0) {
-			uint32_t t1 = le32_to_cpu(st->d[13]);
-			st->d[13] = cpu_to_le32(t1 + 1);
-		}
+		if (++st->d[12] == 0)
+			++st->d[13];
 
 		/* xor as much as needed */
 		for (i = 0; i < (int) bytes; i++)
@@ -399,37 +392,37 @@ void crypton_chacha_combine(uint8_t *dst, crypton_chacha_context *ctx, const uin
 
 uint64_t crypton_chacha_counter64(crypton_chacha_state *st)
 {
-	uint64_t result = ((uint64_t) le32_to_cpu(st->d[12]))
-		| (((uint64_t) le32_to_cpu(st->d[13])) << 32);
+	uint64_t result = ((uint64_t) st->d[12])
+		| (((uint64_t) st->d[13]) << 32);
 	return result;
 }
 
 uint32_t crypton_chacha_counter32(crypton_chacha_state *st)
 {
-	return le32_to_cpu(st->d[12]);
+	return st->d[12];
 }
 
 void crypton_chacha_set_counter64(crypton_chacha_state *st, uint64_t block_counter)
 {
 	uint64_t current_counter;
-	current_counter = ((uint64_t) le32_to_cpu(st->d[12]))
-		| (((uint64_t) le32_to_cpu(st->d[13])) << 32);
+	current_counter = ((uint64_t) st->d[12])
+		| (((uint64_t) st->d[13]) << 32);
 
 	if (current_counter == block_counter)
 		return;
 
-	st->d[12] = cpu_to_le32((uint32_t) block_counter);
-	st->d[13] = cpu_to_le32((uint32_t) (block_counter >> 32));
+	st->d[12] = (uint32_t) block_counter;
+	st->d[13] = (uint32_t) (block_counter >> 32);
 }
 
 void crypton_chacha_set_counter32(crypton_chacha_state *st, uint32_t block_counter)
 {
-	uint32_t current_counter = le32_to_cpu(st->d[12]);
+	uint32_t current_counter = st->d[12];
 
 	if (current_counter == block_counter)
 		return;
 
-	st->d[12] = cpu_to_le32(block_counter);
+	st->d[12] = block_counter;
 }
 
 void crypton_chacha_generate(uint8_t *dst, crypton_chacha_context *ctx, uint32_t bytes)
@@ -476,24 +469,16 @@ void crypton_chacha_generate(uint8_t *dst, crypton_chacha_context *ctx, uint32_t
 		for (; bytes >= 64; bytes -= 64, dst += 64) {
 			/* generate new chunk and update state */
 			chacha_core(ctx->nb_rounds, (crypton_chacha_block *) dst, st);
-			uint32_t t0 = le32_to_cpu(st->d[12]);
-			st->d[12] = cpu_to_le32(t0 + 1);
-			if (st->d[12] == 0) {
-				uint32_t t1 = le32_to_cpu(st->d[13]);
-				st->d[13] = cpu_to_le32(t1 + 1);
-			}
+			if (++st->d[12] == 0)
+				++st->d[13];
 		}
 	} else {
 		/* xor new 64-bytes chunks and store the left over if any */
 		for (; bytes >= 64; bytes -= 64, dst += 64) {
 			/* generate new chunk and update state */
 			chacha_core(ctx->nb_rounds, &out, st);
-			uint32_t t0 = le32_to_cpu(st->d[12]);
-			st->d[12] = cpu_to_le32(t0 + 1);
-			if (st->d[12] == 0) {
-				uint32_t t1 = le32_to_cpu(st->d[13]);
-				st->d[13] = cpu_to_le32(t1 + 1);
-			}
+			if (++st->d[12] == 0)
+				++st->d[13];
 
 			for (i = 0; i < 64; ++i)
 				dst[i] = out.b[i];
@@ -503,12 +488,8 @@ void crypton_chacha_generate(uint8_t *dst, crypton_chacha_context *ctx, uint32_t
 	if (bytes > 0) {
 		/* generate new chunk and update state */
 		chacha_core(ctx->nb_rounds, &out, st);
-		uint32_t t0 = le32_to_cpu(st->d[12]);
-		st->d[12] = cpu_to_le32(t0 + 1);
-		if (st->d[12] == 0) {
-			uint32_t t1 = le32_to_cpu(st->d[13]);
-			st->d[13] = cpu_to_le32(t1 + 1);
-		}
+		if (++st->d[12] == 0)
+			++st->d[13];
 
 		/* xor as much as needed */
 		for (i = 0; i < (int) bytes; i++)
@@ -535,12 +516,8 @@ void crypton_chacha_generate_simple_block(uint8_t *dst, crypton_chacha_state *st
 		}
 	}
 
-	uint32_t t0 = le32_to_cpu(st->d[12]);
-	st->d[12] = cpu_to_le32(t0 + 1);
-	if (st->d[12] == 0) {
-		uint32_t t1 = le32_to_cpu(st->d[13]);
-		st->d[13] = cpu_to_le32(t1 + 1);
-	}
+	if (++st->d[12] == 0)
+		++st->d[13];
 }
 
 void crypton_chacha_random(uint32_t rounds, uint8_t *dst, crypton_chacha_state *st, uint32_t bytes)
