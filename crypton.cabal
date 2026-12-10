@@ -1102,7 +1102,12 @@ test-suite test-crypton
     default-language: Haskell2010
     ghc-options:
         -Wall -fno-warn-orphans -fno-warn-missing-signatures -rtsopts
-        -threaded "-with-rtsopts=-N2"
+
+    -- ML-DSA-87 key generation overflows wasm's default C stack
+    if arch(wasm32)
+        ghc-options: -optl-Wl,-z,stack-size=8388608
+    else
+        ghc-options: -threaded "-with-rtsopts=-N2"
 
 -- The generator behind MonadRandom and a fork made from Haskell.  Its own
 -- executables because the suite above runs with -N2, where GHC does not
