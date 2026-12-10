@@ -1,5 +1,14 @@
 # CHANGELOG for crypton
 
+## 2.1.13
+
+Backported from 2.3.3.
+
+* Fix two FFI return types
+  [#401](https://github.com/kazu-yamamoto/crypton/pull/401)
+* Fix ChaCha and the MD5 prefix hashes on big-endian
+  [#400](https://github.com/kazu-yamamoto/crypton/pull/400)
+
 ## 2.1.12
 
 **Fixes from a security review**, backported from 2.2.6.
