@@ -980,8 +980,9 @@ library
         if arch(i386)
             cc-options: -msse2
 
+    -- GHC's Stg.h needs C11 on wasm32, and it is included by the capi stubs
     if arch(wasm32)
-        cc-options: -DARGON2_NO_THREADS
+        cc-options: -DARGON2_NO_THREADS -std=gnu11
 
     if os(windows)
         cpp-options:     -DWINDOWS
