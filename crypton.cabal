@@ -460,6 +460,7 @@ library
         Crypto.Internal.ForeignCall
         Crypto.Internal.Imports
         Crypto.Internal.Poly1305
+        Crypto.Internal.SP800185
         Crypto.Internal.Nat
         Crypto.Internal.WordArray
         Crypto.Internal.Words

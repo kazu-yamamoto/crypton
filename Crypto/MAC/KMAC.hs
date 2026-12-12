@@ -31,7 +31,7 @@ import qualified Crypto.Hash.Types as H
 import Crypto.Internal.Builder
 import Crypto.Internal.ByteArray (allocAndFreezePrim)
 import Crypto.Internal.Imports
-import Data.Bits (shiftR)
+import Crypto.Internal.SP800185
 import Data.ByteArray (ByteArrayAccess)
 import qualified Data.ByteArray as B
 import Foreign.Ptr (Ptr)
@@ -127,31 +127,3 @@ finalize (Context ctx) = KMAC $ cshakeFinalize ctx suffix
   where
     l = cshakeOutputLength (undefined :: a)
     suffix = buildAndFreeze (rightEncode l) :: B.Bytes
-
--- Utilities
-
-bytepad :: Builder -> Int -> Builder
-bytepad x w = prefix <> x <> zero padLen
-  where
-    prefix = leftEncode w
-    padLen = (w - builderLength prefix - builderLength x) `mod` w
-
-encodeString :: ByteArrayAccess bin => bin -> Builder
-encodeString s = leftEncode (8 * B.length s) <> bytes s
-
-leftEncode :: Int -> Builder
-leftEncode x = byte len <> digits
-  where
-    digits = i2osp x
-    len = fromIntegral (builderLength digits)
-
-rightEncode :: Int -> Builder
-rightEncode x = digits <> byte len
-  where
-    digits = i2osp x
-    len = fromIntegral (builderLength digits)
-
-i2osp :: Int -> Builder
-i2osp i
-    | i >= 256 = i2osp (shiftR i 8) <> byte (fromIntegral i)
-    | otherwise = byte (fromIntegral i)
