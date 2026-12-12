@@ -281,6 +281,7 @@ library
         Crypto.Error
         Crypto.Hash
         Crypto.Hash.Algorithms
+        Crypto.Hash.CSHAKE
         Crypto.Hash.IO
         Crypto.KEM
         Crypto.KDF.Argon2
@@ -1045,6 +1046,7 @@ test-suite test-crypton
         Ed25519Spec
         Ed448Spec
         EdDSASpec
+        Hash.CSHAKESpec
         HashSpec
         Imports
         KDF.Argon2Spec

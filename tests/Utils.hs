@@ -14,7 +14,7 @@ import Data.Word
 import Prelude
 
 import Control.Monad (unless, when)
-import Data.Bits (finiteBitSize)
+import Data.Bits (bit, finiteBitSize)
 import Test.Hspec (Expectation, expectationFailure, pendingWith, shouldBe)
 import Test.QuickCheck hiding (maxSize)
 
@@ -178,3 +178,11 @@ assertFailure = expectationFailure
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> Expectation
 assertEqual _ expected actual = actual `shouldBe` expected
+
+-- | Keeps the first @n@ bits of a SHAKE-family output.
+truncateBits :: Int -> ByteString -> ByteString
+truncateBits n bs
+    | r == 0 = B.take q bs
+    | otherwise = B.snoc (B.take q bs) (B.index bs q `mod` bit r)
+  where
+    (q, r) = n `divMod` 8
