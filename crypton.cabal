@@ -283,6 +283,7 @@ library
         Crypto.Hash.Algorithms
         Crypto.Hash.CSHAKE
         Crypto.Hash.IO
+        Crypto.Hash.TupleHash
         Crypto.KEM
         Crypto.KDF.Argon2
         Crypto.KDF.BCrypt
@@ -1047,6 +1048,7 @@ test-suite test-crypton
         Ed448Spec
         EdDSASpec
         Hash.CSHAKESpec
+        Hash.TupleHashSpec
         HashSpec
         Imports
         KDF.Argon2Spec
