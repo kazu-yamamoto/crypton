@@ -1,0 +1,59 @@
+name: wasm32-wasi
+
+on:
+  push:
+    branches: [ 'main' ]
+  pull_request:
+    branches: [ 'main' ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      target-config: --enable-tests --disable-benchmarks
+    steps:
+    - uses: actions/checkout@v5
+
+    # hspec-discover runs on the build machine, so it cannot come from the cross compiler
+    - uses: haskell-actions/setup@v2
+      with:
+        ghc-version: '9.12'
+        cabal-version: latest
+
+    - name: Install hspec-discover
+      run: |
+        cabal update
+        cabal install hspec-discover --installdir="$HOME/.local/bin" --overwrite-policy=always
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+    - name: Install wasm32-wasi-ghc and wasmtime
+      run: |
+        curl -f -L --retry 5 https://gitlab.haskell.org/haskell-wasm/ghc-wasm-meta/-/raw/master/bootstrap.sh | FLAVOUR=9.12 sh
+        ~/.ghc-wasm/add_to_github_path.sh
+
+    - uses: actions/cache@v4
+      with:
+        path: ~/.ghc-wasm/.cabal/store
+        key: wasm-9.12-${{ hashFiles('crypton.cabal') }}
+        restore-keys: wasm-9.12-
+
+    # ram mmaps on POSIX, and WASI only has wasi-libc's emulation of it
+    - name: Build
+      run: |
+        cat > cabal.project.local <<'EOF'
+        package ram
+          hsc2hs-options: --cflag=-D_WASI_EMULATED_MMAN --cflag=-D_GNU_SOURCE
+          ghc-options: -optc-D_WASI_EMULATED_MMAN -optc-D_GNU_SOURCE
+        package crypton
+          ghc-options: -optl-lwasi-emulated-mman
+        EOF
+        wasm32-wasi-cabal update
+        wasm32-wasi-cabal build ${{ env.target-config }} test:test-crypton
+
+    - name: Run tests
+      run: wasmtime run "$(wasm32-wasi-cabal list-bin ${{ env.target-config }} test:test-crypton)"
