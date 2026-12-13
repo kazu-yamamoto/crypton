@@ -331,6 +331,34 @@ binaryTests = describe "binary curves" $ mapM_ check names
             , order * order
             ]
 
+-- | Order-2 points (with y == 0) on the named prime curves that have a
+-- cofactor.
+primeOrderTwoPoints :: [(ECC.CurveName, ECC.Point)]
+primeOrderTwoPoints =
+    [ (ECC.SEC_p112r2, ECC.Point 0xb1fd8de127d4656b573eb513984d 0)
+    , (ECC.SEC_p128r2, ECC.Point 0xea1e91cc9229e872d1e910ce3edcb319 0)
+    ]
+
+primeOrderTwoTests :: Spec
+primeOrderTwoTests =
+    describe "prime curves with a point of order two" $
+        mapM_ check primeOrderTwoPoints
+  where
+    check (name, two) = describe (show name) $ do
+        it "answers for the point of order two" $ do
+            ECC.isPointValid c two `shouldBe` True
+            ECC.pointMul c 1 two `shouldBe` two
+            ECC.pointMul c 2 two `shouldBe` ECC.PointO
+            ECC.pointMul c 3 two `shouldBe` two
+            ECC.pointMul c (2 * order) two `shouldBe` ECC.PointO
+        it "agrees with a double-and-add from the point of order two" $
+            [k | k <- scalars, ECC.pointMul c k two /= doubleAndAdd c k two]
+                `shouldBe` []
+      where
+        c = ECC.getCurveByName name
+        order = ECC.ecc_n (ECC.common_curve c)
+        scalars = [1, 2, 3, 15, 16, 17, order - 1, order, order + 1]
+
 -- | Points that satisfy the curve equation but lie outside the subgroup the
 -- base point generates.  One exists on every curve whose cofactor is not one,
 -- and multiplying such a point by our private number gives a result that
@@ -342,13 +370,15 @@ binaryTests = describe "binary curves" $ mapM_ check names
 -- squaring is a bijection there, and the point is its own negation, so its
 -- order is two.  The two prime curves that have a cofactor are given by their
 -- coordinates, found by walking x upwards until the curve equation has a root
--- and the point it names is outside the subgroup.
+-- and the point it names is outside the subgroup, and each also by its point
+-- with y == 0, which has order two.
 outOfSubgroup :: [(ECC.CurveName, ECC.Point)]
 outOfSubgroup =
     [(name, orderTwo name) | name <- binaryNames]
         ++ [ (ECC.SEC_p112r2, ECC.Point 0x2 0xbe6aa4938ef7cfe6fe29595b6b00)
            , (ECC.SEC_p128r2, ECC.Point 0x1 0xcc7215732e64bd2ed528938cd8ef7b63)
            ]
+        ++ primeOrderTwoPoints
   where
     binaryNames =
         [ ECC.SEC_t113r1
@@ -417,6 +447,7 @@ spec = do
     p256Tests
     weightTests
     binaryTests
+    primeOrderTwoTests
     subgroupTests
     modifyMaxSuccess (const 20) $
         describe "property" $ do
