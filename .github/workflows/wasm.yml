@@ -1,10 +1,9 @@
 name: wasm32-wasi
 
+# About nine minutes on runners shared with other projects, so only on demand:
+# gh workflow run wasm.yml [--ref <branch>]
 on:
-  push:
-    branches: [ 'main' ]
-  pull_request:
-    branches: [ 'main' ]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
