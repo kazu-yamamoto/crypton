@@ -10,8 +10,10 @@
  *
  * The addition and the doubling are the complete formulas of Renes, Costello
  * and Batina (eprint 2015/1060, algorithms 1 and 3), which answer for every
- * pair of points there is -- the same point twice, a point and its negation,
- * the point at infinity -- without a case to choose between.  A formula with
+ * pair of points on prime-order curves -- the same point twice, a point and
+ * its negation, the point at infinity -- without a case to choose between
+ * (curves with 2-torsion collapse exceptional pairs to (0 : 0 : 0), caught
+ * in point_to_be so the caller falls back).  A formula with
  * cases would need the choice to be made with a mask like everything else
  * here, and would still have to be right about which cases there are; these
  * have none.  They cost about half again what the usual Jacobian formulas do,
@@ -359,7 +361,9 @@ static int point_from_be(const curve_ctx *c, limb_t *r, const uint8_t *px,
 
 /* x = X/Z and y = Y/Z, with the inverse from Fermat, which is the
  * exponentiation that hides its exponent.  Returns 1 for the point at
- * infinity, which has no coordinates. */
+ * infinity (0 : Y : 0) with Y != 0, and -1 for (0 : 0 : 0), which is what
+ * Renes-Costello-Batina algorithm 1 produces on an exceptional pair when the
+ * curve has 2-torsion points (cofactor > 1). */
 static int point_to_be(curve_ctx *c, uint8_t *outx, uint8_t *outy,
                        const limb_t *pt, const uint8_t *p)
 {
@@ -369,8 +373,15 @@ static int point_to_be(curve_ctx *c, uint8_t *outx, uint8_t *outy,
 
 	for (i = 0; i < n; i++)
 		empty |= pt[2 * n + i];
-	if (empty == 0)
-		return 1;
+	if (empty == 0) {
+		limb_t x_nz = 0, y_nz = 0;
+
+		for (i = 0; i < n; i++) {
+			x_nz |= pt[i];
+			y_nz |= pt[n + i];
+		}
+		return (x_nz != 0 || y_nz == 0) ? -1 : 1;
+	}
 
 	from_mont(c, c->tmp, pt + 2 * n);
 	to_be(zbytes, plen, c->tmp, n);
