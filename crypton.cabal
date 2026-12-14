@@ -281,7 +281,9 @@ library
         Crypto.Error
         Crypto.Hash
         Crypto.Hash.Algorithms
+        Crypto.Hash.CSHAKE
         Crypto.Hash.IO
+        Crypto.Hash.TupleHash
         Crypto.KEM
         Crypto.KDF.Argon2
         Crypto.KDF.BCrypt
@@ -460,6 +462,7 @@ library
         Crypto.Internal.ForeignCall
         Crypto.Internal.Imports
         Crypto.Internal.Poly1305
+        Crypto.Internal.SP800185
         Crypto.Internal.Nat
         Crypto.Internal.WordArray
         Crypto.Internal.Words
@@ -1044,6 +1047,8 @@ test-suite test-crypton
         Ed25519Spec
         Ed448Spec
         EdDSASpec
+        Hash.CSHAKESpec
+        Hash.TupleHashSpec
         HashSpec
         Imports
         KDF.Argon2Spec
