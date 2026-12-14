@@ -14,6 +14,7 @@ module Crypto.ECC.Simple.Prim (
     pointMul,
     pointAddTwoMuls,
     pointFromIntegers,
+    pointFromCompressed,
     isPointAtInfinity,
     isPointValid,
     isPointInSubgroup,
@@ -21,7 +22,7 @@ module Crypto.ECC.Simple.Prim (
 
 import Crypto.ECC.Simple.Types
 import Crypto.Error
-import Crypto.Internal.ECC (CurveField (..), MulResult (..), curveMul)
+import Crypto.Internal.ECC (CurveField (..), MulResult (..), curveMul, primeCurveRecoverY)
 import Crypto.Number.Basic (numBits)
 import Crypto.Number.F2m
 import Crypto.Number.Generate (generateBetween)
@@ -376,6 +377,22 @@ pointFromIntegers (x, y)
     | otherwise = CryptoPassed p
   where
     p = Point x y
+
+-- | Recover a point on a prime curve from its x coordinate and y parity bit
+-- ('True' for odd, 'False' for even) per SEC 1 v2.0 section 2.3.4.
+pointFromCompressed
+    :: forall curve
+     . Curve curve
+    => (Integer, Bool) -> CryptoFailable (Point curve)
+pointFromCompressed (x, yOdd) =
+    case curveType (Proxy :: Proxy curve) of
+        CurvePrime (CurvePrimeParam p) ->
+            let cc = curveParameters (Proxy :: Proxy curve)
+             in case primeCurveRecoverY p (curveEccA cc) (curveEccB cc) x yOdd of
+                    Nothing -> CryptoFailed CryptoError_PointCoordinatesInvalid
+                    Just y -> pointFromIntegers (x, y)
+        CurveBinary _ ->
+            CryptoFailed CryptoError_PointFormatUnsupported
 
 -- | check if a point is on specific curve
 --

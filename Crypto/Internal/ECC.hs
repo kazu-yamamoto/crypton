@@ -15,6 +15,7 @@ module Crypto.Internal.ECC (
     curveMul,
     primeCurveMul,
     primeCurveTableMul,
+    primeCurveRecoverY,
     baseTable,
     binaryCurveMul,
     binaryCurveC,
@@ -23,6 +24,7 @@ module Crypto.Internal.ECC (
 import Crypto.Internal.Compat (unsafeDoIO)
 import Crypto.Number.Basic (numBits, numBytes)
 import Crypto.Number.F2m (addF2m, divF2m, mulF2m, squareF2m)
+import Crypto.Number.ModArithmetic (squareRoot)
 import qualified Crypto.Number.Serialize.Internal as Internal
 import Crypto.PubKey.ECC.Types (
     Curve (..),
@@ -522,3 +524,26 @@ foreign import ccall safe "crypton_f2m_mul"
         -> Ptr Word8
         -> Word32
         -> IO CInt
+
+-- | Recover the @y@ coordinate on a prime-field short Weierstrass curve
+-- @y^2 = x^3 + a*x + b (mod p)@ from @x@ and the SEC 1 v2.0 section 2.3.4
+-- parity bit (@True@ for odd, @False@ for even).
+primeCurveRecoverY
+    :: Integer
+    -- ^ p
+    -> Integer
+    -- ^ a
+    -> Integer
+    -- ^ b
+    -> Integer
+    -- ^ x
+    -> Bool
+    -- ^ y parity (True for odd)
+    -> Maybe Integer
+primeCurveRecoverY p a b x yOdd
+    | x < 0 || x >= p = Nothing
+    | otherwise = do
+        z <- squareRoot p ((x ^ (3 :: Int) + a * x + b) `mod` p)
+        if z == 0 && yOdd
+            then Nothing
+            else pure (if odd z == yOdd then z else p - z)

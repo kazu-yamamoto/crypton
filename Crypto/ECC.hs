@@ -38,6 +38,7 @@ module Crypto.ECC (
     Curve_X448 (..),
     Curve_Edwards25519 (..),
     EllipticCurve (..),
+    EllipticCurveSec1PointCompression (..),
     EllipticCurveDH (..),
     EllipticCurveArith (..),
     EllipticCurveBasepointArith (..),
@@ -94,7 +95,10 @@ class EllipticCurve curve where
     -- | Get the curve size in bits
     curveSizeBits :: proxy curve -> Int
 
-    -- | Encode a elliptic curve point into binary form
+    -- | Encode an elliptic curve point into binary form.
+    --
+    -- On t'Curve_P256R1', t'Curve_P384R1' and t'Curve_P521R1' this is the
+    -- SEC 1 v2.0 section 2.3.3 uncompressed encoding (@0x04 || X || Y@).
     encodePoint :: ByteArray bs => proxy curve -> Point curve -> bs
 
     -- | Try to decode the binary form of an elliptic curve point
@@ -108,6 +112,27 @@ class EllipticCurve curve where
         :: ByteArray bs => proxy curve -> bs -> CryptoFailable (Scalar curve)
 
     scalarToPoint :: proxy curve -> Scalar curve -> Point curve
+
+-- | A curve supporting the SEC 1 v2.0 compressed point encoding, section
+-- 2.3.3, and its decoding, section 2.3.4.
+class EllipticCurve curve => EllipticCurveSec1PointCompression curve where
+    -- | Encode an elliptic curve point into SEC 1 v2.0 section 2.3.3
+    -- compressed binary form (@0x02 || X@ when @y@ is even, @0x03 || X@ when
+    -- @y@ is odd).
+    --
+    -- The point must be a valid non-infinity point; passing the point at
+    -- infinity raises an exception.
+    encodePointCompressed :: ByteArray bs => proxy curve -> Point curve -> bs
+
+    -- | Try to decode the SEC 1 v2.0 section 2.3.4 compressed binary form
+    -- of an elliptic curve point (@0x02 || X@ for an even @y@, @0x03 || X@
+    -- for an odd @y@).
+    --
+    -- Only the compressed form is accepted: the uncompressed one (@0x04@) is
+    -- refused with 'CryptoError_PointFormatInvalid', as 'decodePoint' refuses
+    -- the compressed one.
+    decodePointCompressed
+        :: ByteArray bs => proxy curve -> bs -> CryptoFailable (Point curve)
 
 -- | A curve with Diffie-Hellman.
 class EllipticCurve curve => EllipticCurveDH curve where
@@ -208,6 +233,10 @@ instance EllipticCurve Curve_P256R1 where
     decodeScalar _ = P256.scalarFromBinary
     scalarToPoint _ = P256.toPoint
 
+instance EllipticCurveSec1PointCompression Curve_P256R1 where
+    encodePointCompressed _ = P256.pointToCompressedBinary
+    decodePointCompressed _ = P256.pointFromCompressedBinary
+
 instance EllipticCurveArith Curve_P256R1 where
     pointAdd _ a b = P256.pointAdd a b
     pointNegate _ p = P256.pointNegate p
@@ -256,6 +285,10 @@ instance EllipticCurve Curve_P384R1 where
     decodeScalar _ = ecScalarFromBinary
     scalarToPoint _ = Simple.pointBaseMul
 
+instance EllipticCurveSec1PointCompression Curve_P384R1 where
+    encodePointCompressed _ = encodeECPointCompressed
+    decodePointCompressed _ = decodeECPointCompressed
+
 instance EllipticCurveArith Curve_P384R1 where
     pointAdd _ a b = Simple.pointAdd a b
     pointNegate _ p = Simple.pointNegate p
@@ -295,6 +328,10 @@ instance EllipticCurve Curve_P521R1 where
     encodeScalar _ = ecScalarToBinary
     decodeScalar _ = ecScalarFromBinary
     scalarToPoint _ = Simple.pointBaseMul
+
+instance EllipticCurveSec1PointCompression Curve_P521R1 where
+    encodePointCompressed _ = encodeECPointCompressed
+    decodePointCompressed _ = decodeECPointCompressed
 
 instance EllipticCurveArith Curve_P521R1 where
     pointAdd _ a b = Simple.pointAdd a b
@@ -425,6 +462,19 @@ encodeECPoint (Simple.Point x y) = B.concat [uncompressed, xb, yb]
     xb = i2ospOf_ size x
     yb = i2ospOf_ size y
 
+-- Prime curves only (the only Simple.Curve instances used by Crypto.ECC),
+-- where SEC 1 parity is @odd y@.
+encodeECPointCompressed
+    :: forall curve bs. (Simple.Curve curve, ByteArray bs) => Simple.Point curve -> bs
+encodeECPointCompressed Simple.PointO =
+    error "encodeECPointCompressed: cannot serialize point at infinity"
+encodeECPointCompressed (Simple.Point x y) = B.concat [prefix, xb]
+  where
+    size = Simple.curveSizeBytes (Proxy :: Proxy curve)
+    prefix, xb :: bs
+    prefix = B.singleton (if odd y then 3 else 2)
+    xb = i2ospOf_ size x
+
 decodeECPoint
     :: forall curve bs
      . (Simple.Curve curve, ByteArray bs)
@@ -442,6 +492,22 @@ decodeECPoint mxy = case B.uncons mxy of
              in Simple.pointFromIntegers (x, y)
         | otherwise -> CryptoFailed CryptoError_PointFormatInvalid
   where
+    siz = Simple.curveSizeBytes (Proxy :: Proxy curve)
+
+decodeECPointCompressed
+    :: forall curve bs
+     . (Simple.Curve curve, ByteArray bs)
+    => bs -> CryptoFailable (Simple.Point curve)
+decodeECPointCompressed mxy
+    | B.null mxy = CryptoFailed CryptoError_PointSizeInvalid
+    -- one encoding per point: x is exactly the field's size
+    | (m == 2 || m == 3) && B.length mxy /= 1 + siz =
+        CryptoFailed CryptoError_PointSizeInvalid
+    | m == 2 || m == 3 =
+        Simple.pointFromCompressed (os2ip (B.view mxy 1 siz), m == 3)
+    | otherwise = CryptoFailed CryptoError_PointFormatInvalid
+  where
+    m = B.index mxy 0
     siz = Simple.curveSizeBytes (Proxy :: Proxy curve)
 
 ecPointsMulVarTime

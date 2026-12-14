@@ -198,6 +198,58 @@ spec = do
                 b = P256.pointToBinary p :: Bytes
                 p' = P256.unsafePointFromBinary b
              in propertyHold [eqTest "point" (CryptoPassed p) p']
+        prop "marshalling-compressed" $ \r ->
+            let p = P256.toPoint (unP256Scalar r)
+                b = P256.pointToCompressedBinary p :: Bytes
+                p' = P256.pointFromCompressedBinary b
+             in propertyHold
+                    [ eqTest "length" 33 (BA.length b)
+                    , eqTest "point" (CryptoPassed p) p'
+                    ]
+        describe "compressed-edge-cases" $ do
+            mapM_
+                ( \(name, pointTuple) -> it name $ do
+                    let p = P256.pointFromIntegers pointTuple
+                        b = P256.pointToCompressedBinary p :: B.ByteString
+                    B.length b `shouldBe` 33
+                    P256.pointFromCompressedBinary b `shouldBe` CryptoPassed p
+                )
+                validPointEdgeCases
+            it "rejects x >= p, non-residues, invalid tags, and invalid sizes" $ do
+                let p256Prime =
+                        0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
+                    pBytes = BA.convert (i2ospScalar p256Prime) :: B.ByteString
+                    pMinus1Bytes = BA.convert (i2ospScalar (p256Prime - 1)) :: B.ByteString
+                    maxBytes = B.replicate 32 0xff
+                    oneBytes = BA.convert (i2ospScalar 1) :: B.ByteString
+                P256.pointFromCompressedBinary (B.cons 2 pBytes)
+                    `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+                P256.pointFromCompressedBinary (B.cons 3 pBytes)
+                    `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+                P256.pointFromCompressedBinary (B.cons 2 pMinus1Bytes)
+                    `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+                P256.pointFromCompressedBinary (B.cons 3 pMinus1Bytes)
+                    `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+                P256.pointFromCompressedBinary (B.cons 2 maxBytes)
+                    `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+                P256.pointFromCompressedBinary (B.cons 3 maxBytes)
+                    `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+                P256.pointFromCompressedBinary (B.cons 2 oneBytes)
+                    `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+                P256.pointFromCompressedBinary (B.cons 3 oneBytes)
+                    `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+                P256.pointFromCompressedBinary ("" :: B.ByteString)
+                    `shouldBe` CryptoFailed CryptoError_PointSizeInvalid
+                P256.pointFromCompressedBinary (B.cons 2 (B.drop 1 oneBytes))
+                    `shouldBe` CryptoFailed CryptoError_PointSizeInvalid
+                P256.pointFromCompressedBinary (B.cons 2 (B.cons 0 oneBytes))
+                    `shouldBe` CryptoFailed CryptoError_PointSizeInvalid
+                P256.pointFromCompressedBinary (B.cons 0 oneBytes)
+                    `shouldBe` CryptoFailed CryptoError_PointFormatInvalid
+                P256.pointFromCompressedBinary (B.cons 4 oneBytes)
+                    `shouldBe` CryptoFailed CryptoError_PointFormatInvalid
+                P256.pointFromCompressedBinary (B.cons 4 (oneBytes `B.append` oneBytes))
+                    `shouldBe` CryptoFailed CryptoError_PointFormatInvalid
         prop "marshalling-integer" $ \rx ry ->
             let p = P256.pointFromIntegers (unP256 rx, unP256 ry)
                 (x, y) = P256.pointToIntegers p

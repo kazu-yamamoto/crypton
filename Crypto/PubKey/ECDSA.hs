@@ -28,6 +28,7 @@ module Crypto.PubKey.ECDSA (
     -- * Public keys
     PublicKey,
     encodePublic,
+    encodePublicCompressed,
     decodePublic,
     toPublic,
 
@@ -164,6 +165,17 @@ encodePublic
     :: (EllipticCurve curve, ByteArray bs)
     => proxy curve -> PublicKey curve -> bs
 encodePublic = encodePoint
+
+-- | Encode a public key into SEC 1 v2.0 section 2.3.3 compressed binary
+-- form (@0x02 || X@ or @0x03 || X@); see
+-- <https://tools.ietf.org/html/rfc5480 RFC 5480> section 2.2.
+--
+-- Passing the point at infinity raises an exception. Compressed keys can be
+-- decoded with 'Crypto.ECC.decodePointCompressed'.
+encodePublicCompressed
+    :: (EllipticCurveSec1PointCompression curve, ByteArray bs)
+    => proxy curve -> PublicKey curve -> bs
+encodePublicCompressed = encodePointCompressed
 
 -- | Try to decode the binary form of a public key.
 decodePublic

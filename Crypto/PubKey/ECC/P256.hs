@@ -29,6 +29,8 @@ module Crypto.PubKey.ECC.P256 (
     pointFromIntegers,
     pointToBinary,
     pointFromBinary,
+    pointToCompressedBinary,
+    pointFromCompressedBinary,
     unsafePointFromBinary,
 
     -- * Scalar arithmetic
@@ -52,11 +54,13 @@ module Crypto.PubKey.ECC.P256 (
 import Data.Word
 import Foreign.C.Types
 import Foreign.Ptr
+import Foreign.Storable (poke)
 
 import Crypto.Error
 import Crypto.Internal.ByteArray
 import qualified Crypto.Internal.ByteArray as B
 import Crypto.Internal.Compat
+import Crypto.Internal.ECC (primeCurveRecoverY)
 import Crypto.Internal.Imports
 import qualified Crypto.Number.Serialize as S (i2ospOf, os2ip)
 import Crypto.Number.Serialize.Internal (i2ospOf, os2ip)
@@ -77,6 +81,9 @@ scalarSize = 32
 pointSize :: Int
 pointSize = 64
 
+compressedPointSize :: Int
+compressedPointSize = 33
+
 type P256Digit = Word32
 
 data P256Scalar
@@ -85,6 +92,15 @@ data P256X
 
 order :: Integer
 order = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
+
+prime :: Integer
+prime = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
+
+coeffA :: Integer
+coeffA = 0xffffffff00000001000000000000000000000000fffffffffffffffffffffffc
+
+coeffB :: Integer
+coeffB = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
 
 ------------------------------------------------------------------------
 -- Point methods
@@ -220,6 +236,39 @@ pointFromBinary ba = unsafePointFromBinary ba >>= validatePoint
     validatePoint p
         | pointIsValid p = CryptoPassed p
         | otherwise = CryptoFailed CryptoError_PointCoordinatesInvalid
+
+-- | Convert a point to its 33-byte SEC 1 v2.0 section 2.3.3 compressed binary
+-- representation (@0x02 || X@ when @y@ is even, @0x03 || X@ when @y@ is odd).
+--
+-- Unlike 'pointToBinary', passing the point at infinity raises an exception.
+pointToCompressedBinary :: ByteArray ba => Point -> ba
+pointToCompressedBinary p
+    | pointIsAtInfinity p =
+        error "pointToCompressedBinary: cannot serialize point at infinity"
+    | otherwise = B.unsafeCreate compressedPointSize $ \dst ->
+        withPoint p $ \px py -> do
+            isOdd <- ccrypton_p256_is_odd (castPtr py)
+            poke dst (if isOdd /= 0 then 3 else 2 :: Word8)
+            ccrypton_p256_to_bin (castPtr px) (dst `plusPtr` 1)
+
+-- | Convert a 33-byte SEC 1 v2.0 section 2.3.4 compressed binary
+-- representation (@0x02 || X@ or @0x03 || X@) to a valid point.
+pointFromCompressedBinary :: ByteArrayAccess ba => ba -> CryptoFailable Point
+pointFromCompressedBinary ba
+    | B.null ba = CryptoFailed CryptoError_PointSizeInvalid
+    | tag /= 2 && tag /= 3 = CryptoFailed CryptoError_PointFormatInvalid
+    | B.length ba /= compressedPointSize = CryptoFailed CryptoError_PointSizeInvalid
+    | otherwise =
+        let x = S.os2ip (B.view ba 1 scalarSize)
+         in case primeCurveRecoverY prime coeffA coeffB x (tag == 3) of
+                Nothing -> CryptoFailed CryptoError_PointCoordinatesInvalid
+                Just y ->
+                    let p = pointFromIntegers (x, y)
+                     in if pointIsValid p
+                            then CryptoPassed p
+                            else CryptoFailed CryptoError_PointCoordinatesInvalid
+  where
+    tag = B.index ba 0
 
 -- | Convert from binary to a point, possibly invalid
 unsafePointFromBinary :: ByteArrayAccess ba => ba -> CryptoFailable Point
@@ -473,6 +522,9 @@ foreign import ccall "crypton_p256_points_mul_vartime"
         -> IO ()
 foreign import ccall "crypton_p256_is_valid_point"
     ccrypton_p256_is_valid_point :: Ptr P256X -> Ptr P256Y -> IO CInt
+
+foreign import ccall unsafe "crypton_p256_is_odd"
+    ccrypton_p256_is_odd :: Ptr P256Scalar -> IO CInt
 
 foreign import ccall "crypton_p256_to_bin"
     ccrypton_p256_to_bin :: Ptr P256Scalar -> Ptr Word8 -> IO ()

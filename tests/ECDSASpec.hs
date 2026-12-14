@@ -122,6 +122,29 @@ spec = do
             prop "SHA256" $ propertyECDSA SHA256
             prop "SHA384" $ propertyECDSA SHA384
             prop "SHA512" $ propertyECDSA SHA512
+    modifyMaxSuccess (const 10) $
+        describe "compressed public keys" $
+            prop "encodePublicCompressed and decodePointCompressed roundtrip and verify" $ \testDRG (ArbitraryBS0_2901 msg) ->
+                let check
+                        :: ( ECDSA.EllipticCurveECDSA c
+                           , ECDSA.EllipticCurveSec1PointCompression c
+                           )
+                        => Int -> c -> Bool
+                    check expectedLen curve =
+                        let prx = Just curve
+                            kp = withTestDRG testDRG $ ECDSA.curveGenerateKeyPair prx
+                            priv = ECDSA.keypairGetPrivate kp
+                            pub = ECDSA.keypairGetPublic kp
+                            bs = ECDSA.encodePublicCompressed prx pub :: ByteString
+                            sig = ECDSA.signDeterministic prx SHA256 priv SHA256 msg
+                         in B.length bs == expectedLen
+                                && case ECDSA.decodePointCompressed prx bs of
+                                    CryptoPassed pub' ->
+                                        pub' == pub && ECDSA.verify prx SHA256 pub' sig msg
+                                    CryptoFailed _ -> False
+                 in check 33 ECDSA.Curve_P256R1
+                        && check 49 ECDSA.Curve_P384R1
+                        && check 67 ECDSA.Curve_P521R1
     -- a zero k used to raise "cannot create point from zero" on P-256,
     -- where P-384 and P-521 gave Nothing
     describe "zero scalar" $ do

@@ -8,10 +8,12 @@ module PubKey.ECCSpec (spec) where
 import Crypto.Error (CryptoError (..), CryptoFailable (..))
 import Crypto.Number.Basic (numBits)
 import Crypto.Number.F2m (squareF2m)
+import Crypto.Number.Serialize (i2ospOf_)
 import qualified Crypto.PubKey.ECC.DH as ECDH
 import qualified Crypto.PubKey.ECC.Prim as ECC
 import qualified Crypto.PubKey.ECC.Types as ECC
-import Data.Bits (testBit)
+import Data.Bits (shiftL, testBit)
+import qualified Data.ByteString as B
 
 import Imports
 
@@ -441,6 +443,103 @@ subgroupTests =
         passed (CryptoPassed _) = True
         passed (CryptoFailed _) = False
 
+sec1PointCodecTests :: Spec
+sec1PointCodecTests = describe "SEC 1 point encoding" $ do
+    checkCurve ECC.SEC_p224k1 28 1
+    checkCurve ECC.SEC_p224r1 28 1
+    checkCurve ECC.SEC_p256r1 32 1
+    checkCurve ECC.SEC_p384r1 48 1
+    checkCurve ECC.SEC_p521r1 66 3
+    it "refuses points outside the prime-order subgroup (compressed and uncompressed)" $
+        [ (name, ECC.decodePoint c uncomp, ECC.decodePoint c comp)
+        | (name, q) <- outOfSubgroup
+        , let c = ECC.getCurveByName name
+              uncomp = ECC.encodePoint c q :: ByteString
+              comp = ECC.encodePointCompressed c q :: ByteString
+        , ECC.decodePoint c uncomp /= CryptoFailed CryptoError_PointSubgroupInvalid
+            || ECC.decodePoint c comp /= CryptoFailed CryptoError_PointSubgroupInvalid
+        ]
+            `shouldBe` []
+    it "refuses the odd parity for prime-curve points with y == 0" $ do
+        let checkZeroY name mlen x0 = do
+                let c = ECC.getCurveByName name
+                    pt = ECC.Point x0 0
+                    x0Bytes = i2ospOf_ mlen x0 :: ByteString
+                ECC.decodePoint c (B.cons 3 x0Bytes)
+                    `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+                ECC.pointCompose c 0 x0 False `shouldBe` Just pt
+                ECC.pointCompose c 0 x0 True `shouldBe` Nothing
+        checkZeroY ECC.SEC_p112r2 14 0xb1fd8de127d4656b573eb513984d
+        checkZeroY ECC.SEC_p128r2 16 0xea1e91cc9229e872d1e910ce3edcb319
+    it "rejects out-of-field coordinates in prime-curve pointDecompose" $ do
+        let c = ECC.getCurveByName ECC.SEC_p256r1
+            p = case c of
+                ECC.CurveFP (ECC.CurvePrime pr _) -> pr
+                _ -> error "expected prime curve"
+        ECC.pointDecompose c (ECC.Point (-1) 0) `shouldBe` Nothing
+        ECC.pointDecompose c (ECC.Point 0 (-1)) `shouldBe` Nothing
+        ECC.pointDecompose c (ECC.Point p 0) `shouldBe` Nothing
+        ECC.pointDecompose c (ECC.Point 0 p) `shouldBe` Nothing
+    it "handles binary-curve x == 0 parity and out-of-field x" $ do
+        let c = ECC.getCurveByName ECC.SEC_t113r1
+        ECC.decodePoint c (B.cons 2 (B.replicate 15 0))
+            `shouldBe` CryptoFailed CryptoError_PointSubgroupInvalid
+        ECC.decodePoint c (B.cons 3 (B.replicate 15 0))
+            `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+        ECC.decodePoint c (B.cons 2 (B.cons 0x80 (B.replicate 14 0)))
+            `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+        ECC.pointCompose c 0 0 True `shouldBe` Nothing
+        ECC.pointCompose c 0 (-1) False `shouldBe` Nothing
+        ECC.pointCompose c 0 (1 `shiftL` 113) False `shouldBe` Nothing
+        ECC.pointDecompose c (ECC.Point (-1) 0) `shouldBe` Nothing
+        ECC.pointDecompose c (ECC.Point 0 (-1)) `shouldBe` Nothing
+        ECC.pointDecompose c (ECC.Point 1 (1 `shiftL` 113)) `shouldBe` Nothing
+  where
+    checkCurve name mlen nonResX = describe (show name) $ do
+        let c = ECC.getCurveByName name
+            g = ECC.ecc_g (ECC.common_curve c)
+            negG = ECC.pointNegate c g
+            gTag = case g of
+                ECC.Point _ gy -> if odd gy then 3 else 2
+                ECC.PointO -> error "expected non-infinity base point"
+            p = case c of
+                ECC.CurveFP (ECC.CurvePrime pr _) -> pr
+                _ -> error "expected prime curve"
+        it "roundtrips G and -G in uncompressed and compressed forms" $ do
+            let uG = ECC.encodePoint c g :: ByteString
+                cG = ECC.encodePointCompressed c g :: ByteString
+                cNegG = ECC.encodePointCompressed c negG :: ByteString
+            B.length uG `shouldBe` 1 + 2 * mlen
+            B.length cG `shouldBe` 1 + mlen
+            B.length cNegG `shouldBe` 1 + mlen
+            B.index cG 0 `shouldBe` gTag
+            B.index cNegG 0 `shouldBe` (5 - gTag)
+            B.drop 1 cG `shouldBe` B.drop 1 cNegG
+            ECC.decodePoint c uG `shouldBe` CryptoPassed g
+            ECC.decodePoint c cG `shouldBe` CryptoPassed g
+            ECC.decodePoint c cNegG `shouldBe` CryptoPassed negG
+        it "rejects invalid sizes, tags, out-of-field x, and non-residues" $ do
+            let pBytes = i2ospOf_ mlen p :: ByteString
+                nonResBytes = i2ospOf_ mlen nonResX :: ByteString
+            ECC.decodePoint c ("" :: ByteString)
+                `shouldBe` CryptoFailed CryptoError_PointSizeInvalid
+            ECC.decodePoint c ("\0" :: ByteString)
+                `shouldBe` CryptoFailed CryptoError_PointFormatInvalid
+            ECC.decodePoint c (B.cons 6 (pBytes `B.append` pBytes))
+                `shouldBe` CryptoFailed CryptoError_PointFormatInvalid
+            ECC.decodePoint c (B.cons 2 (B.drop 1 nonResBytes))
+                `shouldBe` CryptoFailed CryptoError_PointSizeInvalid
+            ECC.decodePoint c (B.cons 2 (B.cons 0 nonResBytes))
+                `shouldBe` CryptoFailed CryptoError_PointSizeInvalid
+            ECC.decodePoint c (B.cons 2 pBytes)
+                `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+            ECC.decodePoint c (B.cons 3 pBytes)
+                `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+            ECC.decodePoint c (B.cons 2 nonResBytes)
+                `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+            ECC.decodePoint c (B.cons 3 nonResBytes)
+                `shouldBe` CryptoFailed CryptoError_PointCoordinatesInvalid
+
 spec :: Spec
 spec = do
     describe "valid-point" $ zipWithM_ doPointValidTest [katZero ..] vectorsPoint
@@ -449,8 +548,19 @@ spec = do
     binaryTests
     primeOrderTwoTests
     subgroupTests
+    sec1PointCodecTests
     modifyMaxSuccess (const 20) $
         describe "property" $ do
+            prop "sec1-encode-decode-roundtrip" $ \aCurve (QAInteger k) ->
+                let n = ECC.ecc_n (ECC.common_curve aCurve)
+                    k' = 1 + k `mod` (n - 1)
+                    pt = ECC.pointBaseMul aCurve k'
+                    u = ECC.encodePoint aCurve pt :: ByteString
+                    c = ECC.encodePointCompressed aCurve pt :: ByteString
+                 in propertyHold
+                        [ eqTest "uncompressed" (CryptoPassed pt) (ECC.decodePoint aCurve u)
+                        , eqTest "compressed" (CryptoPassed pt) (ECC.decodePoint aCurve c)
+                        ]
             prop "point-add" $ \aCurve (QAInteger r1) (QAInteger r2) ->
                 let curveN = ECC.ecc_n . ECC.common_curve $ aCurve
                     curveGen = ECC.ecc_g . ECC.common_curve $ aCurve
