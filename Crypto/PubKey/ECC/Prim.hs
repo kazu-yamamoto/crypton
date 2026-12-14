@@ -1,4 +1,5 @@
 {-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 -- | Elliptic Curve Arithmetic.
 --
@@ -18,17 +19,23 @@ module Crypto.PubKey.ECC.Prim (
     pointAddTwoMuls,
     pointDecompose,
     pointCompose,
+    encodePoint,
+    encodePointCompressed,
+    decodePoint,
     isPointAtInfinity,
     isPointValid,
     isPointInSubgroup,
 ) where
 
-import Crypto.Error (maybeCryptoError)
-import Crypto.Internal.ECC (CurveField (..), MulResult (..), curveMul)
+import Crypto.Error (CryptoError (..), CryptoFailable (..), maybeCryptoError)
+import Crypto.Internal.ByteArray (ByteArray, ByteArrayAccess)
+import qualified Crypto.Internal.ByteArray as B
+import Crypto.Internal.ECC (CurveField (..), MulResult (..), curveMul, primeCurveRecoverY)
 import Crypto.Number.Basic (numBits)
 import Crypto.Number.F2m
 import Crypto.Number.Generate (generateBetween)
 import Crypto.Number.ModArithmetic
+import Crypto.Number.Serialize (i2ospOf_, os2ip)
 import qualified Crypto.PubKey.ECC.P256 as P256
 import Crypto.PubKey.ECC.Types
 import Crypto.Random
@@ -474,6 +481,28 @@ pointAddTwoMuls c n1 p1 n2 p2
     | c == p256Curve, Just r <- p256AddTwoMuls n1 p1 n2 p2 = r
     | otherwise = pointAdd c (pointMul c n1 p1) (pointMul c n2 p2)
 
+pointYParity :: Curve -> Integer -> Integer -> Maybe Bool
+pointYParity curve x y = case curve of
+    CurveFP (CurvePrime p _)
+        | x < 0 || y < 0 || x >= p || y >= p -> Nothing
+        | otherwise -> pure $ odd y
+    CurveF2m (CurveBinary fx _)
+        | x < 0 || y < 0 || modF2m fx x /= x || modF2m fx y /= y -> Nothing
+        | x == 0 -> pure False
+        | otherwise -> odd <$> divF2m fx y x
+
+recoverY :: Curve -> Integer -> Bool -> Maybe Integer
+recoverY curve x yOdd = case curve of
+    CurveFP (CurvePrime p cc) ->
+        primeCurveRecoverY p (ecc_a cc) (ecc_b cc) x yOdd
+    CurveF2m (CurveBinary fx cc)
+        | x < 0 || modF2m fx x /= x -> Nothing
+        | x == 0 -> if yOdd then Nothing else pure (sqrtF2m fx (ecc_b cc))
+        | otherwise -> do
+            c <- divF2m fx (ecc_b cc) (squareF2m fx x)
+            z <- quadraticF2m fx (addF2m x (addF2m (ecc_a cc) c))
+            pure (mulF2m fx x (if odd z == yOdd then z else addF2m 1 z))
+
 -- | Decompose a point into index, residue, and parity.
 --
 -- Adapted from SEC 1: Elliptic Curve Cryptography, Version 2.0, section 2.3.3.
@@ -482,31 +511,87 @@ pointDecompose _ PointO = Nothing
 pointDecompose curve (Point x y) = do
     let CurveCommon _ _ _ n _ = common_curve curve
     let (index, residue) = x `divMod` n
-    parity <- case curve of
-        CurveFP _ -> pure $ odd y
-        CurveF2m _ | x == 0 -> pure False
-        CurveF2m (CurveBinary fx _) -> odd <$> divF2m fx y x
+    parity <- pointYParity curve x y
     pure (index, residue, parity)
 
 -- | Compose a point from index, residue, and parity.
 --
 -- Adapted from SEC 1: Elliptic Curve Cryptography, Version 2.0, section 2.3.4.
 pointCompose :: Curve -> Integer -> Integer -> Bool -> Maybe Point
-pointCompose curve index residue parity = do
-    let CurveCommon a b _ n _ = common_curve curve
-    let x = residue + index * n
-    y <- case curve of
-        CurveFP (CurvePrime p _) -> do
-            -- x is a field element; one at or past p names another point
-            if x < 0 || x >= p then Nothing else Just ()
-            z <- squareRoot p $ x ^ (3 :: Int) + a * x + b
-            pure $ if odd z == parity then z else p - z
-        CurveF2m (CurveBinary fx _) | x == 0 -> pure $ sqrtF2m fx b
-        CurveF2m (CurveBinary fx _) -> do
-            c <- divF2m fx b $ squareF2m fx x
-            z <- quadraticF2m fx $ addF2m x $ addF2m a c
-            pure $ mulF2m fx x $ if odd z == parity then z else addF2m 1 z
-    pure $ Point x y
+pointCompose curve index residue parity =
+    Point x <$> recoverY curve x parity
+  where
+    x = residue + index * ecc_n (common_curve curve)
+
+-- | Encode a curve point in SEC 1 v2.0 section 2.3.3 uncompressed form
+-- (@0x04 || X || Y@).
+--
+-- The input must be a valid non-infinity point on @curve@; passing 'PointO'
+-- or coordinates that are negative or wider than the field byte length
+-- raises an exception.
+encodePoint :: forall bs. ByteArray bs => Curve -> Point -> bs
+encodePoint _ PointO = error "encodePoint: cannot serialize point at infinity"
+encodePoint curve (Point x y) = B.concat [uncompressed, xb, yb]
+  where
+    siz = (curveSizeBits curve + 7) `div` 8
+    uncompressed, xb, yb :: bs
+    uncompressed = B.singleton 4
+    xb = i2ospOf_ siz x
+    yb = i2ospOf_ siz y
+
+-- | Encode a curve point in SEC 1 v2.0 section 2.3.3 compressed form
+-- (@0x02 || X@ or @0x03 || X@).
+--
+-- The input must be a valid non-infinity point on @curve@; passing 'PointO'
+-- or a negative or out-of-field coordinate raises an exception.
+encodePointCompressed :: forall bs. ByteArray bs => Curve -> Point -> bs
+encodePointCompressed _ PointO =
+    error "encodePointCompressed: cannot serialize point at infinity"
+encodePointCompressed curve (Point x y) = B.concat [prefix, xb]
+  where
+    siz = (curveSizeBits curve + 7) `div` 8
+    yOdd =
+        fromMaybe
+            (error "encodePointCompressed: invalid point coordinates")
+            (pointYParity curve x y)
+    prefix, xb :: bs
+    prefix = B.singleton (if yOdd then 3 else 2)
+    xb = i2ospOf_ siz x
+
+-- | Decode a curve point from its SEC 1 v2.0 section 2.3.4 uncompressed
+-- (@0x04 || X || Y@) or compressed (@0x02 || X@, @0x03 || X@) octet-string
+-- encoding, validating curve and subgroup membership.
+--
+-- Unlike "Crypto.ECC"'s @decodePoint@ (which accepts the uncompressed form
+-- only), this function accepts both encodings; do not use it where a protocol
+-- requires uncompressed points exclusively (e.g. TLS 1.3 key shares, RFC 8446
+-- section 4.2.8.2).
+decodePoint :: ByteArrayAccess bs => Curve -> bs -> CryptoFailable Point
+decodePoint curve bs
+    | B.null bs = CryptoFailed CryptoError_PointSizeInvalid
+    | tag == 4 && len /= 1 + 2 * siz = CryptoFailed CryptoError_PointSizeInvalid
+    | tag == 4 =
+        let x = os2ip (B.view bs 1 siz)
+            y = os2ip (B.view bs (1 + siz) siz)
+         in validateDecoded (Point x y)
+    | (tag == 2 || tag == 3) && len /= 1 + siz =
+        CryptoFailed CryptoError_PointSizeInvalid
+    | tag == 2 || tag == 3 =
+        let x = os2ip (B.view bs 1 siz)
+            yOdd = tag == 3
+         in case recoverY curve x yOdd of
+                Nothing -> CryptoFailed CryptoError_PointCoordinatesInvalid
+                Just y -> validateDecoded (Point x y)
+    | otherwise = CryptoFailed CryptoError_PointFormatInvalid
+  where
+    tag = B.index bs 0
+    len = B.length bs
+    siz = (curveSizeBits curve + 7) `div` 8
+
+    validateDecoded pt
+        | not (isPointValid curve pt) = CryptoFailed CryptoError_PointCoordinatesInvalid
+        | not (isPointInSubgroup curve pt) = CryptoFailed CryptoError_PointSubgroupInvalid
+        | otherwise = CryptoPassed pt
 
 -- | Check if a point is the point at infinity.
 isPointAtInfinity :: Point -> Bool
