@@ -126,32 +126,34 @@ finalize :: forall a. HashSHAKE a => Context a -> KMAC a
 finalize (Context ctx) = KMAC $ cshakeFinalize ctx suffix
   where
     l = cshakeOutputLength (undefined :: a)
-    suffix = buildAndFreeze (rightEncode l) :: B.Bytes
+    suffix = buildAndFreeze (rightEncode (toInteger l)) :: B.Bytes
 
 -- Utilities
 
 bytepad :: Builder -> Int -> Builder
 bytepad x w = prefix <> x <> zero padLen
   where
-    prefix = leftEncode w
+    prefix = leftEncode (toInteger w)
     padLen = (w - builderLength prefix - builderLength x) `mod` w
 
+-- | The bit length is taken as an 'Integer' first: eight times the byte
+-- length overflows a 32-bit 'Int' at 256 MiB.
 encodeString :: ByteArrayAccess bin => bin -> Builder
-encodeString s = leftEncode (8 * B.length s) <> bytes s
+encodeString s = leftEncode (8 * toInteger (B.length s)) <> bytes s
 
-leftEncode :: Int -> Builder
+leftEncode :: Integer -> Builder
 leftEncode x = byte len <> digits
   where
     digits = i2osp x
     len = fromIntegral (builderLength digits)
 
-rightEncode :: Int -> Builder
+rightEncode :: Integer -> Builder
 rightEncode x = digits <> byte len
   where
     digits = i2osp x
     len = fromIntegral (builderLength digits)
 
-i2osp :: Int -> Builder
+i2osp :: Integer -> Builder
 i2osp i
     | i >= 256 = i2osp (shiftR i 8) <> byte (fromIntegral i)
     | otherwise = byte (fromIntegral i)
