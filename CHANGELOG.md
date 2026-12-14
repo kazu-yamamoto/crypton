@@ -1,5 +1,12 @@
 # CHANGELOG for crypton
 
+## 2.2.9
+
+Backported from 2.3.4.
+
+* Backport #411, #413 and #414 to 2.2
+  [#415](https://github.com/kazu-yamamoto/crypton/pull/415)
+
 ## 2.2.8
 
 Backported from 2.3.3.
