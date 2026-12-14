@@ -1,5 +1,18 @@
 # CHANGELOG for crypton
 
+## 2.3.4
+
+* fix(sp800185): encode lengths as Integer, not Int
+  [#414](https://github.com/kazu-yamamoto/crypton/pull/414)
+* fix(sysrandom): include Availability.h before sys/random.h on macOS
+  [#413](https://github.com/kazu-yamamoto/crypton/pull/413)
+* fix(ecc): do not mistake (0 : 0 : 0) for the point at infinity
+  [#411](https://github.com/kazu-yamamoto/crypton/pull/411)
+* Add TupleHash
+  [#409](https://github.com/kazu-yamamoto/crypton/pull/409)
+* feat(ecc): add SEC 1 point compression for secp256r1, secp384r1 and secp521r1
+  [#408](https://github.com/kazu-yamamoto/crypton/pull/408)
+
 ## 2.3.3
 
 * Build on wasm32-wasi
