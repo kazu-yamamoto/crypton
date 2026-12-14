@@ -36,6 +36,8 @@
  * iOS keeps the path it has rather than gaining an untested one. */
 #include <TargetConditionals.h>
 #if defined(TARGET_OS_OSX) && TARGET_OS_OSX
+/* SDK 11.3 uses __OSX_AVAILABLE in sys/random.h without including it */
+#include <Availability.h>
 #include <sys/random.h>
 #define CRYPTON_SYSRANDOM_GETENTROPY 1
 #endif
