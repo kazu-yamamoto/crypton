@@ -79,4 +79,4 @@ finalize (Context ctx) =
     KMAC $ CSHAKE.cshakeGetDigest $ CSHAKE.finalize $ CSHAKE.update ctx suffix
   where
     l = cshakeOutputLength (undefined :: a)
-    suffix = buildAndFreeze (rightEncode l) :: B.Bytes
+    suffix = buildAndFreeze (rightEncode (toInteger l)) :: B.Bytes

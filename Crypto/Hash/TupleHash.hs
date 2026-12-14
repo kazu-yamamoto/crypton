@@ -63,7 +63,7 @@ initialize = Context . CSHAKE.initialize functionName
 update :: (HashSHAKE a, ByteArrayAccess ba) => Context a -> ba -> Context a
 update (Context ctx) x = Context $ CSHAKE.update (CSHAKE.update ctx prefix) x
   where
-    prefix = buildAndFreeze (leftEncode (8 * B.length x)) :: B.Bytes
+    prefix = buildAndFreeze (encodeLength x) :: B.Bytes
 
 -- | Adds each list item as a separate element.
 updates :: (HashSHAKE a, ByteArrayAccess ba) => Context a -> [ba] -> Context a
@@ -78,7 +78,7 @@ finalize (Context ctx) =
                 CSHAKE.update ctx suffix
   where
     l = cshakeOutputLength (undefined :: a)
-    suffix = buildAndFreeze (rightEncode l) :: B.Bytes
+    suffix = buildAndFreeze (rightEncode (toInteger l)) :: B.Bytes
 
 -- "TupleHash"
 functionName :: B.Bytes
