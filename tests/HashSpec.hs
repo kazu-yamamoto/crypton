@@ -645,6 +645,14 @@ spec = do
             hashPrefixWith SHA256 msg (-1) `shouldBe` full
         it "3 still takes three bytes" $
             hashPrefixWith SHA256 msg 3 `shouldBe` hashWith SHA256 (B.take 3 msg)
+    -- the longer output takes the safe foreign call, the shorter the unsafe one
+    describe "SHAKE output across 4 KiB" $ do
+        it "SHAKE128" $
+            B.take 4096 (convert (hashWith (SHAKE128 :: SHAKE128 40000) v1))
+                `shouldBe` convert (hashWith (SHAKE128 :: SHAKE128 32768) v1)
+        it "SHAKE256" $
+            B.take 4096 (convert (hashWith (SHAKE256 :: SHAKE256 40000) v1))
+                `shouldBe` convert (hashWith (SHAKE256 :: SHAKE256 32768) v1)
     describe "Truncating" $ do
         describe "SHAKE128" $
             sequence_ $

@@ -547,6 +547,25 @@ ocbChunkTests = describe "OCB in chunks" $ do
     enc = run aeadEncrypt
     dec = run aeadDecrypt ([] :: [ByteString])
 
+-- Starting at block n has to give what a run from block 0 gives there.  The
+-- larger offsets take the safe foreign call.
+xtsOffsetTests :: Spec
+xtsOffsetTests =
+    describe "XTS starting inside a data unit" $
+        forM_ [1, 2, 16576, 16577, 20000] $ \n ->
+            it ("block " ++ show n) $ do
+                let part = B.drop (16 * n)
+                    off = fromIntegral n
+                    plain = B.concat (replicate (n + 4) block)
+                    whole = xtsEncrypt keys iv 0 plain
+                xtsEncrypt keys iv off (part plain) `shouldBe` part whole
+                xtsDecrypt keys iv off (part whole) `shouldBe` part plain
+  where
+    key b = throwCryptoError (cipherInit (B.replicate 32 b)) :: AES.AES256
+    keys = (key 1, key 2)
+    iv = fromJust (makeIV (B.replicate 16 3)) :: IV AES.AES256
+    block = B.pack [0 .. 15]
+
 spec :: Spec
 spec = do
     testBlockCipher128 kats128 (undefined :: AES.AES128)
@@ -560,3 +579,4 @@ spec = do
     ocbChunkTests
     gcmLongTests
     oneShotTests
+    xtsOffsetTests
