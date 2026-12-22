@@ -2,6 +2,8 @@
 
 module PubKey.DSASpec (spec) where
 
+import Control.Exception (evaluate)
+import Crypto.Error (CryptoError (..))
 import Crypto.Hash
 import qualified Crypto.PubKey.DSA as DSA
 import Data.Maybe (isJust)
@@ -463,3 +465,8 @@ spec = do
                 zipWith (doSignatureTest SHA512) [katZero ..] vectorsSHA512
         describe "verify" $ zipWithM_ (doVerifyTest SHA512) [katZero ..] vectorsSHA512
     nonInvertibleTests
+    -- r is zero for every nonce then, and signing went on for ever
+    it "refuses to sign with a generator of zero" $
+        let bad = DSA.PrivateKey (DSA.Params 23 0 11) 5
+         in (DSA.sign bad SHA256 ("m" :: ByteString) >>= evaluate . DSA.sign_r)
+                `shouldThrow` (== CryptoError_ParameterInvalid)

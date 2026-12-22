@@ -4,7 +4,7 @@ module NumberSpec (spec) where
 
 import Imports
 
-import Control.Exception (evaluate)
+import Control.Exception (evaluate, try)
 import Crypto.Number.Basic
 import Crypto.Number.Generate
 import Crypto.Number.ModArithmetic
@@ -330,6 +330,23 @@ spec = do
             Just 1 -> return $ Just g `assertEq` r
             Just (-1) -> return $ Nothing `assertEq` r
             _ -> error "invalid jacobi result"
+    -- 561, 1729 and 2465 are Carmichael numbers, on which this did not end
+    it "squareRoot ends for a composite modulus" $ do
+        let answer p g =
+                either (\ModulusAssertionError -> Nothing) id
+                    <$> try (evaluate (squareRoot p g))
+            composites =
+                [ p
+                | p <- [9, 17 .. 1200] ++ [1729, 2465, 6601, 8911, 1024651 ^ (2 :: Int)]
+                , not (isProbablyPrime p)
+                ]
+        wrong <-
+            sequence
+                [ (\r -> [(p, g) | Just y <- [r], (y * y - g) `mod` p /= 0]) <$> answer p g
+                | p <- composites
+                , g <- [1 .. 60]
+                ]
+        concat wrong `shouldBe` []
     prop "marshalling-be" $ \qaInt ->
         getQAInteger qaInt == BE.os2ip (BE.i2osp (getQAInteger qaInt) :: Bytes)
     prop "marshalling-le" $ \qaInt ->

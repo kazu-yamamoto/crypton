@@ -1,5 +1,6 @@
 module Number.F2mSpec (spec) where
 
+import Control.Exception (evaluate)
 import Crypto.Number.Basic (log2)
 import Crypto.Number.F2m
 import Data.Bits
@@ -100,6 +101,12 @@ divTests =
             \(Positive m) (NonNegative a) (NonNegative b) ->
                 isNothing (invF2m m b) || divF2m m (mulF2m m a b) b == Just (modF2m m a)
 
+-- There is no field to take the root in, and the search for it had no end.
+sqrtTests =
+    describe "sqrtF2m" $
+        it "refuses a modulus of degree zero" $
+            evaluate (sqrtF2m 1 1) `shouldThrow` anyErrorCall
+
 -- An even degree used to be given the half trace, which is no root there.
 quadraticTests =
     describe "quadraticF2m" $ do
@@ -130,3 +137,4 @@ spec = do
     invTests
     divTests
     quadraticTests
+    sqrtTests

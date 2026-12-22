@@ -310,7 +310,8 @@ instance E.Exception ModulusAssertionError
 -- | Modular square root of @g@ modulo a prime @p@.
 --
 -- If the modulus is found not to be prime, the function will raise a
--- t'ModulusAssertionError'.
+-- t'ModulusAssertionError'.  Not every composite is found out: for some of
+-- them the answer is 'Nothing' although there is a root.
 --
 -- This implementation is variable time and should be used with public
 -- parameters only.
@@ -353,7 +354,7 @@ tonelliShanks p a
             b
                 | b == p1 -> Nothing
                 | b == 1 ->
-                    Just $
+                    Just $!
                         go
                             (expFast aa ((s + 1) `div` 2) p)
                             (expFast aa s p)
@@ -373,10 +374,14 @@ tonelliShanks p a
 
     (e, s) = asPowerOf2AndOdd p1
 
-    -- find a quadratic non-residue
+    -- find a quadratic non-residue; Euler's criterion holds for every i if p
+    -- is prime, and breaks before long if it is not
     findN i
-        | expFast i p2 p == p1 = i
+        | c == p1 = i
+        | c /= 1 || jacobi i p == Just (-1) = E.throw ModulusAssertionError
         | otherwise = findN (i + 1)
+      where
+        c = expFast i p2 p
 
     -- find m such that b^(2^m) == 1 (mod p)
     findM b i
@@ -385,10 +390,13 @@ tonelliShanks p a
 
     go !x b g !r
         | b == 1 = x
+        -- r falls each time round for a prime
+        | r' >= r = E.throw ModulusAssertionError
         | otherwise =
-            let r' = findM b 0
-                z = pow2m (r - r' - 1) g
+            let z = pow2m (r - r' - 1) g
                 x' = x `mul` z
                 b' = b `mul` g'
                 g' = z `mul` z
              in go x' b' g' r'
+      where
+        r' = findM b 0
