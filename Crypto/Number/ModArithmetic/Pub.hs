@@ -118,7 +118,8 @@ below x y = go 0
 r2For :: Integer -> IO (Maybe (Bytes, Bytes))
 r2For m = do
     found <- atomicModifyIORef' r2Table $ \ks -> case break ((== m) . fst) ks of
-        (before, hit : after) -> (hit : before ++ after, Just (snd hit))
+        (before, hit : after) ->
+            (whole (hit : before ++ after), Just (snd hit))
         _ -> (ks, Nothing)
     case found of
         Just r2 -> return r2
@@ -129,8 +130,11 @@ r2For m = do
                 (r, out) <- allocRet mLen $ \pout -> c_powm_r2 pout modu (fromIntegral mLen)
                 return (if r == 0 then Just out else Nothing)
             let kept = fmap (\x -> (x, modu)) r2
-            atomicModifyIORef' r2Table $ \ks -> (take r2TableSize ((m, kept) : ks), ())
+            atomicModifyIORef' r2Table $ \ks -> (whole (take r2TableSize ((m, kept) : ks)), ())
             return kept
+  where
+    -- a lazy tail would grow by a thunk each time the same modulus is found
+    whole ks = length ks `seq` ks
 
 r2TableSize :: Int
 r2TableSize = 8
