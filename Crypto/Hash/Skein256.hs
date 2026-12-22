@@ -103,5 +103,17 @@ foreign import ccall unsafe "crypton_skein256_update"
 foreign import ccall "crypton_skein256_update"
     c_skein256_update_safe :: Ptr (Context a) -> Ptr Word8 -> Word32 -> IO ()
 
+-- The digest may be of any size, in bits here, so it is chosen by size like
+-- an update.
+c_skein256_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()
+c_skein256_finalize ctx bits
+    | bits <= 8 * 4096 = c_skein256_finalize_unsafe ctx bits
+    | otherwise = c_skein256_finalize_safe ctx bits
+
 foreign import ccall unsafe "crypton_skein256_finalize"
-    c_skein256_finalize :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()
+    c_skein256_finalize_unsafe
+        :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()
+
+foreign import ccall "crypton_skein256_finalize"
+    c_skein256_finalize_safe
+        :: Ptr (Context a) -> Word32 -> Ptr (Digest a) -> IO ()

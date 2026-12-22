@@ -22,6 +22,7 @@ import Crypto.Error
 import Crypto.Internal.ByteArray (ByteArray, ByteArrayAccess, Bytes)
 import qualified Crypto.Internal.ByteArray as B
 import Crypto.Internal.Compat (unsafeDoIO)
+import Crypto.Internal.ForeignCall (pickSlowCall)
 import Data.Word
 import Foreign.Ptr (Ptr, plusPtr)
 
@@ -47,19 +48,20 @@ initCamellia key
 
 -- | Encrypt the given input, which has to be a whole number of blocks.
 encrypt :: ByteArray ba => Camellia -> ba -> ba
-encrypt = run c_camellia_encrypt
+encrypt = run c_camellia_encrypt_unsafe c_camellia_encrypt
 
 -- | Decrypt the given input, which has to be a whole number of blocks.
 decrypt :: ByteArray ba => Camellia -> ba -> ba
-decrypt = run c_camellia_decrypt
+decrypt = run c_camellia_decrypt_unsafe c_camellia_decrypt
 
 run
     :: ByteArray ba
     => (Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ())
+    -> (Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ())
     -> Camellia
     -> ba
     -> ba
-run f (Camellia sched) input
+run short long (Camellia sched) input
     | len `mod` blockBytes /= 0 =
         error $
             "Crypto.Cipher.Camellia: input length must be a multiple of block size (16). Its length is: "
@@ -70,7 +72,15 @@ run f (Camellia sched) input
                 B.withByteArray input $ \inp ->
                     -- the C takes a uint32_t block count, so go in pieces
                     B.inCLengths len $ \off n ->
-                        f (out `plusPtr` off) ks (inp `plusPtr` off) (fromIntegral (n `div` blockBytes))
+                        pickSlowCall
+                            4
+                            n
+                            short
+                            long
+                            (out `plusPtr` off)
+                            ks
+                            (inp `plusPtr` off)
+                            (fromIntegral (n `div` blockBytes))
   where
     len = B.length input
 
@@ -78,7 +88,15 @@ foreign import ccall unsafe "crypton_camellia.h crypton_camellia_init"
     c_camellia_init :: Ptr Word8 -> Ptr Word8 -> IO ()
 
 foreign import ccall unsafe "crypton_camellia.h crypton_camellia_encrypt"
+    c_camellia_encrypt_unsafe
+        :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()
+
+foreign import ccall "crypton_camellia.h crypton_camellia_encrypt"
     c_camellia_encrypt :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_camellia.h crypton_camellia_decrypt"
+    c_camellia_decrypt_unsafe
+        :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()
+
+foreign import ccall "crypton_camellia.h crypton_camellia_decrypt"
     c_camellia_decrypt :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()

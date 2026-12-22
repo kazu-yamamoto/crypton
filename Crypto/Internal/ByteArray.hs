@@ -32,6 +32,7 @@ import Foreign.Ptr (Ptr, castPtr, plusPtr)
 import Foreign.Storable (peekByteOff)
 
 import Crypto.Internal.Compat (unsafeDoIO)
+import Crypto.Internal.ForeignCall (pickCall)
 
 -- | Whether a length is too large to reach the C, which takes its lengths as
 -- @uint32_t@.
@@ -116,7 +117,10 @@ bxor a b = unsafeDoIO $
         withByteArray a $ \pa ->
             withByteArray b $ \pb ->
                 inCLengths n $ \off m ->
-                    c_memxor
+                    pickCall
+                        m
+                        c_memxor_unsafe
+                        c_memxor
                         (pd `plusPtr` off)
                         (pa `plusPtr` off)
                         (pb `plusPtr` off)
@@ -125,4 +129,7 @@ bxor a b = unsafeDoIO $
     n = min (Data.ByteArray.length a) (Data.ByteArray.length b)
 
 foreign import ccall unsafe "crypton_memxor.h crypton_memxor"
+    c_memxor_unsafe :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()
+
+foreign import ccall "crypton_memxor.h crypton_memxor"
     c_memxor :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()

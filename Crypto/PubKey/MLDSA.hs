@@ -105,6 +105,7 @@ import Crypto.Internal.ByteArray (
  )
 import qualified Crypto.Internal.ByteArray as B
 import Crypto.Internal.Compat (unsafeDoIO)
+import Crypto.Internal.ForeignCall (pickCall)
 import Crypto.Internal.Imports
 import Crypto.Random (MonadRandom, getRandomBytes)
 
@@ -598,13 +599,29 @@ domainPrefix :: Context -> Bytes
 domainPrefix (Context ctx) =
     B.concat [B.pack [0, fromIntegral (B.length ctx)] :: Bytes, B.convert ctx]
 
+type CVerify =
+    Ptr Word8
+    -> Ptr Word8
+    -> CSize
+    -> Ptr Word8
+    -> CSize
+    -> Ptr Word8
+    -> CInt
+    -> IO CInt
+
+-- Verifying is tens of microseconds at most, apart from hashing the message.
+-- Signing starts over until a signature is good, so it is always a safe call.
+verifyBySize :: CVerify -> CVerify -> CVerify
+verifyBySize short long psig pmsg len =
+    pickCall (fromIntegral len) short long psig pmsg len
+
 instance MLDSA MLDSA44 where
     verificationKeySize _ = 1312
     signingKeySize _ = 2560
     signatureSize _ = 2420
     c_keypair _ = c_mldsa44_keypair
     c_sign _ = c_mldsa44_sign
-    c_verify _ = c_mldsa44_verify
+    c_verify _ = verifyBySize c_mldsa44_verify_unsafe c_mldsa44_verify
     c_pkFromSk _ = c_mldsa44_pk_from_sk
 
 instance MLDSA MLDSA65 where
@@ -613,7 +630,7 @@ instance MLDSA MLDSA65 where
     signatureSize _ = 3309
     c_keypair _ = c_mldsa65_keypair
     c_sign _ = c_mldsa65_sign
-    c_verify _ = c_mldsa65_verify
+    c_verify _ = verifyBySize c_mldsa65_verify_unsafe c_mldsa65_verify
     c_pkFromSk _ = c_mldsa65_pk_from_sk
 
 instance MLDSA MLDSA87 where
@@ -622,44 +639,44 @@ instance MLDSA MLDSA87 where
     signatureSize _ = 4627
     c_keypair _ = c_mldsa87_keypair
     c_sign _ = c_mldsa87_sign
-    c_verify _ = c_mldsa87_verify
+    c_verify _ = verifyBySize c_mldsa87_verify_unsafe c_mldsa87_verify
     c_pkFromSk _ = c_mldsa87_pk_from_sk
 
 foreign import ccall unsafe "crypton_mldsa44_keypair_internal"
     c_mldsa44_keypair :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> IO CInt
-foreign import ccall unsafe "crypton_mldsa44_signature_internal"
+foreign import ccall safe "crypton_mldsa44_signature_internal"
     c_mldsa44_sign
         :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
         -> Ptr Word8 -> Ptr Word8 -> CInt -> IO CInt
 foreign import ccall unsafe "crypton_mldsa44_verify_internal"
-    c_mldsa44_verify
-        :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
-        -> Ptr Word8 -> CInt -> IO CInt
+    c_mldsa44_verify_unsafe :: CVerify
+foreign import ccall safe "crypton_mldsa44_verify_internal"
+    c_mldsa44_verify :: CVerify
 foreign import ccall unsafe "crypton_mldsa44_pk_from_sk"
     c_mldsa44_pk_from_sk :: Ptr Word8 -> Ptr Word8 -> IO CInt
 
 foreign import ccall unsafe "crypton_mldsa65_keypair_internal"
     c_mldsa65_keypair :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> IO CInt
-foreign import ccall unsafe "crypton_mldsa65_signature_internal"
+foreign import ccall safe "crypton_mldsa65_signature_internal"
     c_mldsa65_sign
         :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
         -> Ptr Word8 -> Ptr Word8 -> CInt -> IO CInt
 foreign import ccall unsafe "crypton_mldsa65_verify_internal"
-    c_mldsa65_verify
-        :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
-        -> Ptr Word8 -> CInt -> IO CInt
+    c_mldsa65_verify_unsafe :: CVerify
+foreign import ccall safe "crypton_mldsa65_verify_internal"
+    c_mldsa65_verify :: CVerify
 foreign import ccall unsafe "crypton_mldsa65_pk_from_sk"
     c_mldsa65_pk_from_sk :: Ptr Word8 -> Ptr Word8 -> IO CInt
 
 foreign import ccall unsafe "crypton_mldsa87_keypair_internal"
     c_mldsa87_keypair :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> IO CInt
-foreign import ccall unsafe "crypton_mldsa87_signature_internal"
+foreign import ccall safe "crypton_mldsa87_signature_internal"
     c_mldsa87_sign
         :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
         -> Ptr Word8 -> Ptr Word8 -> CInt -> IO CInt
 foreign import ccall unsafe "crypton_mldsa87_verify_internal"
-    c_mldsa87_verify
-        :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
-        -> Ptr Word8 -> CInt -> IO CInt
+    c_mldsa87_verify_unsafe :: CVerify
+foreign import ccall safe "crypton_mldsa87_verify_internal"
+    c_mldsa87_verify :: CVerify
 foreign import ccall unsafe "crypton_mldsa87_pk_from_sk"
     c_mldsa87_pk_from_sk :: Ptr Word8 -> Ptr Word8 -> IO CInt

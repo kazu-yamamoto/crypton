@@ -22,6 +22,7 @@ module Crypto.Cipher.DES.Primitive (
 import Crypto.Internal.ByteArray (ByteArray, ByteArrayAccess, Bytes)
 import qualified Crypto.Internal.ByteArray as B
 import Crypto.Internal.Compat (unsafeDoIO)
+import Crypto.Internal.ForeignCall (pickSlowCall)
 import Data.Word
 import Foreign.C.Types (CInt (..))
 import Foreign.Ptr (Ptr, plusPtr)
@@ -69,7 +70,12 @@ ecb (Schedule sched) input
                 B.withByteArray input $ \inp ->
                     -- the C takes a uint32_t block count, so go in pieces
                     B.inCLengths len $ \off n ->
-                        c_des_ecb
+                        -- triple DES does 40 to 100 MB/s
+                        pickSlowCall
+                            16
+                            n
+                            c_des_ecb_unsafe
+                            c_des_ecb
                             (out `plusPtr` off)
                             ks
                             (fromIntegral (B.length sched `div` stageSize))
@@ -82,4 +88,8 @@ foreign import ccall unsafe "crypton_des.h crypton_des_init"
     c_des_init :: Ptr Word8 -> Ptr Word8 -> CInt -> IO ()
 
 foreign import ccall unsafe "crypton_des.h crypton_des_ecb"
+    c_des_ecb_unsafe
+        :: Ptr Word8 -> Ptr Word8 -> Word32 -> Ptr Word8 -> Word32 -> IO ()
+
+foreign import ccall "crypton_des.h crypton_des_ecb"
     c_des_ecb :: Ptr Word8 -> Ptr Word8 -> Word32 -> Ptr Word8 -> Word32 -> IO ()

@@ -169,7 +169,8 @@ cOfVariant Argon2id = 2
 csizeOfInt :: Int -> CSize
 csizeOfInt = fromIntegral
 
-foreign import ccall unsafe "crypton_argon2_hash"
+-- A safe call: how long it runs is up to the memory and the iterations.
+foreign import ccall safe "crypton_argon2_hash"
     argon2_hash
         :: Word32
         -> Word32

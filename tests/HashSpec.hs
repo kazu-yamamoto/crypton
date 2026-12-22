@@ -653,6 +653,16 @@ spec = do
         it "SHAKE256" $
             B.take 4096 (convert (hashWith (SHAKE256 :: SHAKE256 40000) v1))
                 `shouldBe` convert (hashWith (SHAKE256 :: SHAKE256 32768) v1)
+    -- hashed, since the digest itself is 5000 bytes; the values are 2.3.5's
+    describe "Skein output past 4 KiB" $ do
+        it "Skein256" $
+            show
+                (hashWith SHA256 (hashWith (Skein256 :: Skein256 40000) ("abc" :: ByteString)))
+                `shouldBe` "73404984d07d9e2b61fcfff8f1af8c20a5fb3cd94e8f8ce064956854f2cda97b"
+        it "Skein512" $
+            show
+                (hashWith SHA256 (hashWith (Skein512 :: Skein512 40000) ("abc" :: ByteString)))
+                `shouldBe` "7b74060a54daba1eb1c4dd88e2777625a7c302f4a6b523423b72ec4288a9446a"
     describe "Truncating" $ do
         describe "SHAKE128" $
             sequence_ $

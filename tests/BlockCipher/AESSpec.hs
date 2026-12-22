@@ -367,6 +367,20 @@ oneShotTests = describe "Crypto.Cipher.AES.GCM" $ do
         runTag "AES-128" KATGCM.vectors_aes128_enc
         runTag "AES-192" KATGCM.vectors_aes192_enc
         runTag "AES-256" KATGCM.vectors_aes256_enc
+    -- the length of the header decides the kind of foreign call as well
+    it "agrees with the general interface on a long header" $ do
+        let aes = throwCryptoError (cipherInit (B.replicate 16 1)) :: AES.AES128
+            gcm = throwCryptoError (GCM.newContext (B.replicate 16 1))
+            aad = B.replicate 20000 7
+            (tag, c) =
+                aeadSimpleEncrypt
+                    (throwCryptoError (aeadInit AEAD_GCM aes iv16))
+                    aad
+                    message
+                    16
+            sealed = B.append c (BA.convert tag)
+        GCM.encrypt gcm iv16 aad message 16 `shouldBe` sealed
+        GCM.decrypt gcm iv16 aad sealed 16 `shouldBe` Just message
     it "decryptWithTag gives a different tag for a tampered ciphertext" $
         let ctx = ctx16
             sealed = GCM.encrypt ctx iv16 B.empty message 16 :: B.ByteString

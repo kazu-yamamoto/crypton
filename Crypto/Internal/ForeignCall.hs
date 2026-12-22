@@ -14,6 +14,7 @@
 module Crypto.Internal.ForeignCall (
     shortMessage,
     pickCall,
+    pickSlowCall,
 ) where
 
 -- | How long a message may be and still be handed to an unsafe foreign call:
@@ -30,3 +31,11 @@ pickCall len short long
     | len <= shortMessage = short
     | otherwise = long
 {-# INLINE pickCall #-}
+
+-- | 'pickCall' for a primitive about so many times slower than the ciphers
+-- 'shortMessage' was chosen for.
+pickSlowCall :: Int -> Int -> a -> a -> a
+pickSlowCall times len short long
+    | len <= shortMessage `quot` times = short
+    | otherwise = long
+{-# INLINE pickSlowCall #-}

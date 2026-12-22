@@ -84,7 +84,7 @@ encrypt (Context k) nonce aad input taglen
                         B.withByteArray nonce $ \np ->
                             B.withByteArray aad $ \ap ->
                                 B.withByteArray input $ \ip ->
-                                    (callE (B.length input))
+                                    (callE (max (B.length aad) (B.length input)))
                                         out
                                         (out `plusPtr` B.length input)
                                         (fromIntegral taglen)
@@ -123,7 +123,7 @@ decrypt (Context k) nonce aad input taglen
                     B.withByteArray aad $ \ap ->
                         B.withByteArray body $ \ip ->
                             B.withByteArray tag $ \tp ->
-                                (callD bodylen)
+                                (callD (max (B.length aad) bodylen))
                                     outp
                                     tp
                                     (fromIntegral taglen)
@@ -171,7 +171,7 @@ decryptWithTag (Context k) nonce aad input taglen
                     B.withByteArray nonce $ \np ->
                         B.withByteArray aad $ \ap ->
                             B.withByteArray input $ \ip ->
-                                (callT (B.length input))
+                                (callT (max (B.length aad) (B.length input)))
                                     outp
                                     tagp
                                     (fromIntegral taglen)
