@@ -1,5 +1,20 @@
 # CHANGELOG for crypton
 
+## 2.3.6
+
+Some invalid input that gave a wrong answer, or none, is now refused, and
+`XSalsa.derive` on a state that has been used gives a different, correct
+stream.  See #426 for the list.
+
+* fix: edge cases left by #374, #425 and #426
+  [#427](https://github.com/kazu-yamamoto/crypton/pull/427)
+* fix: refuse invalid input that was accepted or never answered
+  [#426](https://github.com/kazu-yamamoto/crypton/pull/426)
+* fix: wrong results at the edges of the accepted input
+  [#425](https://github.com/kazu-yamamoto/crypton/pull/425)
+* fix: use safe FFI calls for work of unbounded length
+  [#424](https://github.com/kazu-yamamoto/crypton/pull/424)
+
 ## 2.3.5
 
 **Security fixes; please upgrade.**  Two results change, because they were
