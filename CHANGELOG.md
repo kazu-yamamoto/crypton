@@ -1,5 +1,17 @@
 # CHANGELOG for crypton
 
+## 2.1.14
+
+**Security fixes, backported from 2.3.5 and 2.3.6; please upgrade.**  Some
+results change, because they were wrong: the AES-GCM and AES-OCB tag of a
+header appended in pieces that are not multiples of 16 bytes (#420), AES-OCB
+of a message given in more than one call (#373), AES-CTR on x86 after the low
+64 bits of the counter wrap (#421), and `XSalsa.derive` on a state that has
+been used (#426).
+
+* Backport the fixes of 2.3.5 and 2.3.6 to 2.1
+  [#429](https://github.com/kazu-yamamoto/crypton/pull/429)
+
 ## 2.1.13
 
 Backported from 2.3.3.
