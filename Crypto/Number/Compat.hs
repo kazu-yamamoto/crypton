@@ -57,7 +57,7 @@ gmpGcde :: Integer -> Integer -> GmpSupported (Integer, Integer, Integer)
 gmpGcde a b =
     GmpSupported (s, t, g)
   where (# g, s #) = gcdExtInteger a b
-        t = (g - s * a) `div` b
+        t = if b == 0 then 0 else (g - s * a) `div` b
 #else
 gmpGcde _ _ = GmpUnsupported
 #endif

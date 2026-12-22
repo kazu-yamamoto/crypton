@@ -72,6 +72,10 @@ invalidParameterTests =
             evaluate (trySplit 0 secret) `shouldThrow` refused
             evaluate (trySplit 1 secret) `shouldThrow` refused
             evaluate (trySplit (-1) secret) `shouldThrow` refused
+        -- blocks times count used to wrap round to a small buffer
+        it "split refuses an expand count whose product overflows" $
+            fmap fst (AFIS.trySplit SHA1 rng (maxBound `div` 2 + 1) secret)
+                `shouldBe` failed
         it "split refuses an empty secret" $
             evaluate (trySplit 4 B.empty) `shouldThrow` refused
         it "the recoverable variants report instead of raising" $ do

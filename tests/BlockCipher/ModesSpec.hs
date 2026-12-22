@@ -8,8 +8,10 @@ import Crypto.Cipher.DES (DES)
 import Crypto.Cipher.TripleDES (DES_EDE3)
 import Crypto.Cipher.Types
 import Crypto.Error (throwCryptoError)
+import Crypto.Number.Serialize (i2ospOf_, os2ip)
 import Data.Bits (xor)
 import qualified Data.ByteString as B
+import Data.Maybe (fromMaybe)
 import Imports
 
 -- | AES answers for its own modes in C; every other cipher reaches the generic
@@ -108,6 +110,13 @@ spec = do
         "Camellia128"
         (throwCryptoError (cipherInit camKey) :: Camellia128)
         (B.replicate 16 0x42)
+    it "ivAdd carries at both ends of Int" $
+        [ (v, i)
+        | v <- [0, 5, 255, 2 ^ (64 :: Int) - 1]
+        , i <- [maxBound, maxBound - 10, -1, minBound]
+        , os2ip (ivAdd (camIV v) i) /= (v + toInteger i) `mod` 2 ^ (128 :: Int)
+        ]
+            `shouldBe` []
     -- A long input takes the safe foreign call and a short one the unsafe
     -- one; where it changes depends on the cipher.
     describe "ECB, long inputs equal their blocks" $ do
@@ -118,6 +127,8 @@ spec = do
         ecbLong "Camellia128" (throwCryptoError (cipherInit camKey) :: Camellia128)
         ecbLong "Blowfish" (throwCryptoError (cipherInit camKey) :: Blowfish)
   where
+    camIV v =
+        fromMaybe (error "iv") (makeIV (i2ospOf_ 16 v :: ByteString)) :: IV Camellia128
     desKey = "\x01\x23\x45\x67\x89\xab\xcd\xef" :: ByteString
     camKey =
         "\x01\x23\x45\x67\x89\xab\xcd\xef\xfe\xdc\xba\x98\x76\x54\x32\x10" :: ByteString

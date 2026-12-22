@@ -26,6 +26,7 @@ module Crypto.Number.F2m (
 import Crypto.Internal.WordArray
 import Crypto.Number.Basic
 import Data.Bits (
+    bit,
     setBit,
     shift,
     shiftL,
@@ -320,6 +321,15 @@ halfTraceF2m fx =
 -- | Solve a quadratic equation of the form @x^2 + x = a@ in F₂m.
 quadraticF2m :: BinaryPolynomial -> Integer -> Maybe Integer
 quadraticF2m fx a
-    | traceF2m fx a == 0 = Just $ halfTraceF2m fx a
-    | otherwise = Nothing
+    | traceF2m fx a /= 0 = Nothing
+    | odd m = Just $ halfTraceF2m fx a
+    -- the half trace answers for an odd degree only; for an even one, with t
+    -- any element of trace one, IEEE 1363 A.4.7
+    | otherwise = solve <$> L.find ((== 1) . traceF2m fx) [bit i | i <- [0 .. m - 1]]
+  where
+    m = log2 fx
+    solve t = fst $ L.foldl' (\(z, w) _ -> step t z w) (0, a) [2 .. m]
+    step t z w =
+        let w2 = squareF2m fx w
+         in (squareF2m fx z `addF2m` mulF2m fx w2 t, w2 `addF2m` a)
 {-# INLINEABLE quadraticF2m #-}
