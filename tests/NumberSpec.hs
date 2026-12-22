@@ -4,6 +4,7 @@ module NumberSpec (spec) where
 
 import Imports
 
+import Control.Exception (evaluate, try)
 import Crypto.Number.Basic
 import Crypto.Number.Generate
 import Crypto.Number.ModArithmetic
@@ -265,6 +266,15 @@ inverseTests = describe "inverse" $ do
 spec :: Spec
 spec = do
     primalityTests
+    it "gcde with a zero" $ do
+        gcde 5 0 `shouldBe` (1, 0, 5)
+        gcde (-5) 0 `shouldBe` (-1, 0, 5)
+        gcde 0 5 `shouldBe` (0, 1, 5)
+        let (_, _, d) = gcde 0 0 in d `shouldBe` 0
+    -- both used to return the buffer as it was allocated
+    it "i2osp refuses a negative number" $ do
+        evaluate (BE.i2osp (-5) :: Bytes) `shouldThrow` anyErrorCall
+        evaluate (LE.i2osp (-5) :: Bytes) `shouldThrow` anyErrorCall
     exponentiationTests
     inverseTests
     prop "num-bits" $ \(Int1_2901 i) ->
@@ -338,6 +348,23 @@ spec = do
             Just 1 -> return $ Just g `assertEq` r
             Just (-1) -> return $ Nothing `assertEq` r
             _ -> error "invalid jacobi result"
+    -- 561, 1729 and 2465 are Carmichael numbers, on which this did not end
+    it "squareRoot ends for a composite modulus" $ do
+        let answer p g =
+                either (\ModulusAssertionError -> Nothing) id
+                    <$> try (evaluate (squareRoot p g))
+            composites =
+                [ p
+                | p <- [9, 17 .. 1200] ++ [1729, 2465, 6601, 8911, 1024651 ^ (2 :: Int)]
+                , not (isProbablyPrime p)
+                ]
+        wrong <-
+            sequence
+                [ (\r -> [(p, g) | Just y <- [r], (y * y - g) `mod` p /= 0]) <$> answer p g
+                | p <- composites
+                , g <- [1 .. 60]
+                ]
+        concat wrong `shouldBe` []
     prop "marshalling-be" $ \qaInt ->
         getQAInteger qaInt == BE.os2ip (BE.i2osp (getQAInteger qaInt) :: Bytes)
     prop "marshalling-le" $ \qaInt ->

@@ -193,10 +193,13 @@ key k
     | otherwise = CryptoPassed $ Key $ B.convert k
 
 initialize :: Key -> Nonce -> State
-initialize k (Nonce8 nonce) = initialize' maxBound k nonce
--- RFC 8439: with a 96-bit nonce the counter is 32 bits and block 0 is the
--- Poly1305 key, so a message is at most 2^38 - 64 bytes
-initialize k (Nonce12 nonce) = initialize' (2 ^ (38 :: Int) - 64) k nonce
+initialize k (Nonce8 nonce) = initialize' limit96 k nonce
+initialize k (Nonce12 nonce) = initialize' limit96 k nonce
+
+-- | RFC 8439: with a 96-bit nonce, which 'nonce8' makes too, the counter is
+-- 32 bits and block 0 is the Poly1305 key.
+limit96 :: Word64
+limit96 = 2 ^ (38 :: Int) - 64
 
 initialize' :: Word64 -> Key -> Bytes -> State
 initialize' limit k nonce = initFromRootState limit (ChaCha.initialize 20 k nonce)

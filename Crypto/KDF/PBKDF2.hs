@@ -274,7 +274,8 @@ tryFastPBKDF2_SHA512 params password salt
                     outPtr
                     (fromIntegral $ outputLength params)
 
-foreign import ccall unsafe "crypton_pbkdf2.h crypton_fastpbkdf2_hmac_sha1"
+-- Safe calls: how long these run is up to the iteration count.
+foreign import ccall safe "crypton_pbkdf2.h crypton_fastpbkdf2_hmac_sha1"
     c_crypton_fastpbkdf2_hmac_sha1
         :: Ptr Word8
         -> CSize
@@ -285,7 +286,7 @@ foreign import ccall unsafe "crypton_pbkdf2.h crypton_fastpbkdf2_hmac_sha1"
         -> CSize
         -> IO ()
 
-foreign import ccall unsafe "crypton_pbkdf2.h crypton_fastpbkdf2_hmac_sha256"
+foreign import ccall safe "crypton_pbkdf2.h crypton_fastpbkdf2_hmac_sha256"
     c_crypton_fastpbkdf2_hmac_sha256
         :: Ptr Word8
         -> CSize
@@ -296,7 +297,7 @@ foreign import ccall unsafe "crypton_pbkdf2.h crypton_fastpbkdf2_hmac_sha256"
         -> CSize
         -> IO ()
 
-foreign import ccall unsafe "crypton_pbkdf2.h crypton_fastpbkdf2_hmac_sha512"
+foreign import ccall safe "crypton_pbkdf2.h crypton_fastpbkdf2_hmac_sha512"
     c_crypton_fastpbkdf2_hmac_sha512
         :: Ptr Word8
         -> CSize

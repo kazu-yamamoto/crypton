@@ -206,10 +206,11 @@ ivAdd (IV b) i = IV $ copy b
         | ofs < 0 = return ()
         | otherwise = do
             v <- peek (p `plusPtr` ofs) :: IO Word8
-            let accv = acc + fromIntegral v
-                (hi, lo) = accv `divMod` 256
+            -- split first: acc + v can pass maxBound
+            let (accHi, accLo) = acc `divMod` 256
+                (carry, lo) = (accLo + fromIntegral v) `divMod` 256
             poke (p `plusPtr` ofs) (fromIntegral lo :: Word8)
-            loop hi (ofs - 1) p
+            loop (accHi + carry) (ofs - 1) p
 
 cbcEncryptGeneric
     :: (ByteArray ba, BlockCipher cipher) => cipher -> IV cipher -> ba -> ba

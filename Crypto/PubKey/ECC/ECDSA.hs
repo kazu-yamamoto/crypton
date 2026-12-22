@@ -35,6 +35,7 @@ import Data.Bits
 import Data.ByteArray (ByteArrayAccess, ScrubbedBytes)
 import Data.Data
 
+import Crypto.Error
 import Crypto.Hash
 import Crypto.Number.Basic
 import Crypto.Number.Generate
@@ -185,19 +186,30 @@ signWith
     -> Maybe Signature
 signWith k pk hashAlg msg = signDigestWith k pk (hashWith hashAlg msg)
 
+-- | On such a curve no nonce would ever do, and the search for one would not
+-- end.  A predicate, because GHC may evaluate the search first when it is an
+-- argument of the function that refuses.
+withoutNonces :: Curve -> Bool
+withoutNonces curve = ecc_n cc < 3 || ecc_g cc == PointO
+  where
+    cc = common_curve curve
+
 -- | Sign digest using the private key.
 --
 -- /WARNING:/ Vulnerable to timing attacks.
 signExtendedDigest
     :: (HashAlgorithm hash, MonadRandom m)
     => PrivateKey -> Digest hash -> m ExtendedSignature
-signExtendedDigest pk digest = do
-    k <- generateBetween 1 (n - 1)
-    case signExtendedDigestWith k pk digest of
-        Nothing -> signExtendedDigest pk digest
-        Just sig -> return sig
+signExtendedDigest pk digest
+    | withoutNonces curve = throwCryptoError (CryptoFailed CryptoError_ParameterInvalid)
+    | otherwise = do
+        k <- generateBetween 1 (n - 1)
+        case signExtendedDigestWith k pk digest of
+            Nothing -> signExtendedDigest pk digest
+            Just sig -> return sig
   where
-    n = ecc_n . common_curve $ private_curve pk
+    curve = private_curve pk
+    n = ecc_n $ common_curve curve
 
 -- | Sign digest using the private key.
 --
@@ -252,6 +264,8 @@ recoverDigest curve (ExtendedSignature i p (Signature r s)) digest = do
     let z = dsaTruncHashDigest digest n
     w <- inverse r n
     c <- pointCompose curve i r p
+    -- 4.1.6 step 1.4: every signature's point is a multiple of g
+    guard (isPointInSubgroup curve c)
     let q = pointAddTwoMuls curve (s * w) c (negate $ z * w) g
     guard (not (isPointAtInfinity q))
     pure $ PublicKey curve q
@@ -267,7 +281,9 @@ recover hashAlg curve sig msg = recoverDigest curve sig $ hashWith hashAlg msg
 deterministicNonce
     :: (HashAlgorithm hashDRG, HashAlgorithm hashDigest)
     => hashDRG -> PrivateKey -> Digest hashDigest -> (Integer -> Maybe a) -> a
-deterministicNonce alg (PrivateKey curve key) digest go = fst $ withDRG state run
+deterministicNonce alg (PrivateKey curve key) digest go
+    | withoutNonces curve = throwCryptoError (CryptoFailed CryptoError_ParameterInvalid)
+    | otherwise = fst $ withDRG state run
   where
     state = update seed $ initial alg
       where

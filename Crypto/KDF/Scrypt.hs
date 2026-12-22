@@ -107,6 +107,9 @@ validParameters params =
         && r' * p' < 0x40000000
         && 128 * r' * n' <= maxInt
         && 128 * r' * p' <= maxInt
+        -- what PBKDF2 will produce with SHA-256
+        && outputLength params >= 0
+        && toInteger (outputLength params) <= 32 * toInteger (maxBound :: Word32)
   where
     n' = toInteger (n params)
     r' = toInteger (r params)

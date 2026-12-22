@@ -69,6 +69,7 @@ static INIT_ONCE init_once = INIT_ONCE_STATIC_INIT;
 #else
 static pthread_mutex_t global_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_key_t thread_slot;
+static int have_slot; /* there may be no key left to create */
 static pthread_once_t init_once = PTHREAD_ONCE_INIT;
 #endif
 
@@ -306,7 +307,7 @@ static BOOL CALLBACK init_slot(PINIT_ONCE o, PVOID p, PVOID *c)
 #else
 static void init_slot(void)
 {
-	pthread_key_create(&thread_slot, thread_free);
+	have_slot = pthread_key_create(&thread_slot, thread_free) == 0;
 	pthread_atfork(before_fork, after_fork_in_parent, after_fork_in_child);
 }
 #endif
@@ -322,6 +323,8 @@ static drg_t *this_thread(void)
 	d = (drg_t *) FlsGetValue(thread_slot);
 #else
 	pthread_once(&init_once, init_slot);
+	if (!have_slot)
+		return NULL;
 	d = (drg_t *) pthread_getspecific(thread_slot);
 #endif
 	if (!d) {

@@ -92,6 +92,9 @@ trySplit hashAlg rng expandTimes src
     | expandTimes < 2 = CryptoFailed CryptoError_ParameterInvalid
     -- an empty secret splits into nothing at all, which merge cannot undo
     | blockSize == 0 = CryptoFailed CryptoError_ParameterInvalid
+    -- the product below would wrap, and the blocks land past the buffer
+    | expandTimes > maxBound `quot` blockSize =
+        CryptoFailed CryptoError_ParameterInvalid
     | otherwise = CryptoPassed $ unsafeDoIO $ do
         (rng', bs) <- B.allocRet diffusedLen runOp
         return (bs, rng')

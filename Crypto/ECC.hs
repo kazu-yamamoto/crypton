@@ -15,21 +15,19 @@
 --
 -- == Timing
 --
--- t'Curve_P256R1' reaches a dedicated implementation whose scalar
--- multiplication does not branch on the scalar.  t'Curve_P384R1' and
--- t'Curve_P521R1' do not: they are built on "Crypto.ECC.Simple.Prim", whose
--- scalar multiplication is a double-and-add over @Integer@ and is
--- documented there as vulnerable to timing attacks.
+-- t'Curve_P256R1' reaches a dedicated implementation, for its scalars as well
+-- as its points.  t'Curve_P384R1' and t'Curve_P521R1' multiply a point in C
+-- too, with steps that follow the width of the order and not the scalar, but
+-- hold their scalars as @Integer@: what is done to a scalar outside that
+-- multiplication costs what its value costs.
 --
--- That matters wherever the scalar is secret, which is both operations that
--- have one: 'ecdh', which multiplies by the private key, and ECDSA signing,
--- which multiplies by the secret nonce.  Verification and public-key
--- derivation work on values an attacker already has, so they are unaffected.
+-- That matters wherever the scalar is secret.  For 'ecdh' and for deriving a
+-- public key it is the conversion to bytes; ECDSA signing also multiplies and
+-- adds modulo the order with the private key and the nonce.  Verification
+-- works on public values only.
 --
--- Note also that @Integer@ arithmetic is variable-time underneath, so no
--- curve built on "Crypto.ECC.Simple.Prim" can be made constant-time without
--- leaving it.  Where that matters, use t'Curve_P256R1', t'Curve_X25519',
--- t'Curve_X448' or t'Curve_Edwards25519'.
+-- Where that matters, use t'Curve_P256R1', t'Curve_X25519', t'Curve_X448' or
+-- t'Curve_Edwards25519'.
 module Crypto.ECC (
     Curve_P256R1 (..),
     Curve_P384R1 (..),
@@ -233,8 +231,8 @@ instance EllipticCurveBasepointArith Curve_P256R1 where
 
 -- | NIST P-384.
 --
--- Scalar multiplication branches on the scalar; see the note on timing
--- at the head of this module.
+-- Its scalars are @Integer@s; see the note on timing at the head of this
+-- module.
 data Curve_P384R1 = Curve_P384R1
     deriving (Show, Data)
 
@@ -273,8 +271,8 @@ instance EllipticCurveBasepointArith Curve_P384R1 where
 
 -- | NIST P-521.
 --
--- Scalar multiplication branches on the scalar; see the note on timing
--- at the head of this module.
+-- Its scalars are @Integer@s; see the note on timing at the head of this
+-- module.
 data Curve_P521R1 = Curve_P521R1
     deriving (Show, Data)
 
@@ -468,6 +466,7 @@ ecScalarFromInteger
      . Simple.Curve curve
     => Integer -> CryptoFailable (Simple.Scalar curve)
 ecScalarFromInteger s
+    | s < 0 = CryptoFailed CryptoError_SecretKeySizeInvalid
     | numBits s > nb = CryptoFailed CryptoError_SecretKeySizeInvalid
     | otherwise = CryptoPassed (Simple.Scalar s)
   where

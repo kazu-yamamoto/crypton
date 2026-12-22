@@ -723,7 +723,7 @@ static void gcm_message_init(aes_gcm *gcm, uint8_t *iv, uint32_t len)
 		block128_copy_bytes(&gcm->iv, iv, 12);
 		gcm->iv.b[15] = 0x01;
 	} else {
-		uint32_t origlen = len << 3;
+		uint64_t origlen = (uint64_t) len << 3;
 		int i;
 		for (; len >= 16; len -= 16, iv += 16) {
 			block128_xor(&gcm->iv, (block128 *) iv);
