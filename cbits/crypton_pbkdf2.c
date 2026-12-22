@@ -49,6 +49,9 @@ static inline void md_pad(uint8_t *block, size_t blocksz, size_t used, size_t ms
 #define DIGEST_FITS(_name) pbkdf2_ ## _name ## _digest_fits_in_a_block
 #define HMAC_INIT(_name) HMAC_ ## _name ## _init
 #define HMAC_UPDATE(_name) HMAC_ ## _name ## _update
+#define HASH_UPDATE(_name) HASH_ ## _name ## _update
+/* a multiple of every block size, so a piece never leaves a partial block */
+#define HASH_UPDATE_MAX ((uint32_t) 1 << 30)
 #define HMAC_FINAL(_name) HMAC_ ## _name ## _final
 
 #define PBKDF2_F(_name) pbkdf2_f_ ## _name
@@ -95,6 +98,19 @@ static inline void md_pad(uint8_t *block, size_t blocksz, size_t used, size_t ms
     _ctx outer;                                                               \
   } HMAC_CTX(_name);                                                          \
                                                                               \
+  /* _update takes a uint32_t, which a password or a salt may pass. */        \
+  static inline void HASH_UPDATE(_name)(_ctx *ctx, const uint8_t *data,       \
+                                        size_t ndata)                         \
+  {                                                                           \
+    while (ndata > HASH_UPDATE_MAX)                                           \
+    {                                                                         \
+      _update(ctx, data, HASH_UPDATE_MAX);                                    \
+      data += HASH_UPDATE_MAX;                                                \
+      ndata -= HASH_UPDATE_MAX;                                               \
+    }                                                                         \
+    _update(ctx, data, (uint32_t) ndata);                                     \
+  }                                                                           \
+                                                                              \
   static inline void HMAC_INIT(_name)(HMAC_CTX(_name) *ctx,                   \
                                       const uint8_t *key, size_t nkey)        \
   {                                                                           \
@@ -105,7 +121,7 @@ static inline void md_pad(uint8_t *block, size_t blocksz, size_t used, size_t ms
     if (nkey > _blocksz)                                                      \
     {                                                                         \
       _init(&ctx->inner);                                                     \
-      _update(&ctx->inner, key, nkey);                                        \
+      HASH_UPDATE(_name)(&ctx->inner, key, nkey);                             \
       _final(&ctx->inner, k);                                                 \
                                                                               \
       key = k;                                                                \
@@ -139,7 +155,7 @@ static inline void md_pad(uint8_t *block, size_t blocksz, size_t used, size_t ms
   static inline void HMAC_UPDATE(_name)(HMAC_CTX(_name) *ctx,                 \
                                         const void *data, size_t ndata)       \
   {                                                                           \
-    _update(&ctx->inner, data, ndata);                                        \
+    HASH_UPDATE(_name)(&ctx->inner, data, ndata);                             \
   }                                                                           \
                                                                               \
   static inline void HMAC_FINAL(_name)(HMAC_CTX(_name) *ctx,                  \
@@ -222,12 +238,13 @@ static inline void md_pad(uint8_t *block, size_t blocksz, size_t used, size_t ms
       return;                                                                 \
     uint32_t blocks_needed = (uint32_t) blocks64;                             \
                                                                               \
-    for (uint32_t counter = 1; counter <= blocks_needed; counter++)           \
+    /* not counter <= blocks_needed, which 2^32 - 1 blocks never leave */     \
+    for (uint32_t i = 0; i < blocks_needed; i++)                              \
     {                                                                         \
       uint8_t block[_hashsz];                                                 \
-      PBKDF2_F(_name)(&ctx, counter, salt, nsalt, iterations, block);         \
+      PBKDF2_F(_name)(&ctx, i + 1, salt, nsalt, iterations, block);           \
                                                                               \
-      size_t offset = (counter - 1) * _hashsz;                                \
+      size_t offset = (size_t) i * _hashsz;                                   \
       size_t taken = MIN(nout - offset, _hashsz);                             \
       memcpy(out + offset, block, taken);                                     \
     }                                                                         \

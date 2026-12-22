@@ -7,11 +7,11 @@ module PubKey.ECCSpec (spec) where
 
 import Crypto.Error (CryptoError (..), CryptoFailable (..))
 import Crypto.Number.Basic (numBits)
-import Crypto.Number.F2m (squareF2m)
+import Crypto.Number.F2m (addF2m, mulF2m, squareF2m)
 import qualified Crypto.PubKey.ECC.DH as ECDH
 import qualified Crypto.PubKey.ECC.Prim as ECC
 import qualified Crypto.PubKey.ECC.Types as ECC
-import Data.Bits (testBit)
+import Data.Bits (shiftL, testBit)
 
 import Imports
 
@@ -331,6 +331,49 @@ binaryTests = describe "binary curves" $ mapM_ check names
             , order * order
             ]
 
+-- | Curves nobody named, whose numbers the C once took on trust.
+customCurveTests :: Spec
+customCurveTests = describe "custom curves" $ do
+    it "a coefficient out of range is the one it is congruent to" $
+        [ (name, d)
+        | name <- [ECC.SEC_p192r1, ECC.SEC_p256r1, ECC.SEC_p384r1]
+        , ECC.CurveFP (ECC.CurvePrime p cc) <- [ECC.getCurveByName name]
+        , d <- [-p, p, p `shiftL` 600]
+        , let other = ECC.CurveFP (ECC.CurvePrime p cc{ECC.ecc_a = ECC.ecc_a cc + d})
+        , ECC.pointMul other 12345 (ECC.ecc_g cc)
+            /= ECC.pointMul (ECC.getCurveByName name) 12345 (ECC.ecc_g cc)
+        ]
+            `shouldBe` []
+    it "a negative coordinate is not on a binary curve" $
+        ECC.isPointValid (ECC.getCurveByName ECC.SEC_t163k1) (ECC.Point (-1) 5)
+            `shouldBe` False
+    -- a degree that fills its words, and a second term close to the first
+    it "binary multiplication agrees with addition for any polynomial" $
+        [ (m, ts, k)
+        | (m, ts) <-
+            [ (64, [4, 3, 1])
+            , (128, [7, 2, 1])
+            , (127, [126])
+            , (127, [64])
+            , (127, [63])
+            , (95, [84])
+            , (100, [63])
+            , (113, [9])
+            ]
+        , let fx = sum [1 `shiftL` t | t <- m : 0 : ts] :: Integer
+              px = 0x123456789abcdef0fedcba987654321 `mod` (1 `shiftL` (m - 1))
+              py = 0xfedcba9876543210123456789abcdef `mod` (1 `shiftL` (m - 1))
+              mul = mulF2m fx
+              x2 = mul px px
+              b = foldr1 addF2m [mul py py, mul px py, mul px x2, x2]
+              p = ECC.Point px py
+              n = 1 `shiftL` m - 59
+              c = ECC.CurveF2m (ECC.CurveBinary fx (ECC.CurveCommon 1 b p n 2))
+        , (k, q) <- zip [1 .. 12] (iterate (ECC.pointAdd c p) p)
+        , ECC.pointMul c k p /= q
+        ]
+            `shouldBe` []
+
 -- | Order-2 points (with y == 0) on the named prime curves that have a
 -- cofactor.
 primeOrderTwoPoints :: [(ECC.CurveName, ECC.Point)]
@@ -447,6 +490,7 @@ spec = do
     p256Tests
     weightTests
     binaryTests
+    customCurveTests
     primeOrderTwoTests
     subgroupTests
     modifyMaxSuccess (const 20) $

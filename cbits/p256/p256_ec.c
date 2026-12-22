@@ -1019,6 +1019,16 @@ void crypton_p256_points_mul_vartime(
     const crypton_p256_int* n1, const crypton_p256_int* n2, const crypton_p256_int* in_x,
     const crypton_p256_int* in_y, crypton_p256_int* out_x, crypton_p256_int* out_y) {
   felem x1, y1, z1, x2, y2, z2, px, py;
+  crypton_p256_int k1, k2;
+
+  /* A scalar may be the order itself, which is zero, and the point may be
+   * infinity, (0, 0), whose multiples are too.  The code below wants neither. */
+  crypton_p256_mod(&crypton_SECP256r1_n, n1, &k1);
+  crypton_p256_mod(&crypton_SECP256r1_n, n2, &k2);
+  if (crypton_p256_is_zero(in_x) != 0 && crypton_p256_is_zero(in_y) != 0)
+    crypton_p256_clear(&k2);
+  n1 = &k1;
+  n2 = &k2;
 
   /* If both scalars are zero, then the result is the point at infinity. */
   if (crypton_p256_is_zero(n1) != 0 && crypton_p256_is_zero(n2) != 0) {
