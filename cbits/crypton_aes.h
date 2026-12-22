@@ -124,6 +124,13 @@ typedef struct {
 	block128 lstar;
 	block128 ldollar;
 	block128 li[4];
+	/* blocks hashed or encrypted so far, so that a call carries on the
+	 * index where the previous one stopped */
+	uint64_t blocks_aad;
+	uint64_t blocks_enc;
+	/* additional data past the last whole block, kept for the next call */
+	block128 part_aad;
+	uint32_t part_len;
 } aes_ocb;
 
 /* size = 17*16= 272 */

@@ -53,6 +53,8 @@ spec = do
             run' (Scrypt.Parameters 16 (-1) 1 32) `shouldBe` refused
             run' (Scrypt.Parameters 16 8 0 32) `shouldBe` refused
             run' (Scrypt.Parameters 16 8 (-1) 32) `shouldBe` refused
+        it "rejects an output length that is negative" $
+            run' (Scrypt.Parameters 16 1 1 (-1)) `shouldBe` refused
         it "rejects 128 * r * n that does not fit in an Int" $
             run' (Scrypt.Parameters (2 ^ (57 :: Int)) 1 1 32) `shouldBe` refused
   where

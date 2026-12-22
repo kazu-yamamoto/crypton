@@ -9,9 +9,9 @@
 -- <https://csrc.nist.gov/pubs/fips/204/final FIPS 204>, in all three
 -- parameter sets.
 --
--- > (vk, sk) <- generateKeyPair MLDSA65
+-- > (vk, sk) <- generateKeyPair (Proxy :: Proxy MLDSA65)
 -- > sig      <- sign sk emptyContext message
--- > verify vk emptyContext message sig
+-- > print (verify vk emptyContext message sig)
 --
 -- What 'generateKeyPair' and 'sign' draw their randomness from is the
 -- 'Crypto.Random.MonadRandom' instance in use.  Its documentation says what
@@ -347,7 +347,7 @@ generateKeyPair p = do
 -- private key be the seed, the expanded key, or both -- has to generate it
 -- here:
 --
--- > (vk, sk, seed) <- generateKeyPairAndSeed MLDSA65
+-- > (vk, sk, seed) <- generateKeyPairAndSeed (Proxy :: Proxy MLDSA65)
 --
 -- The seed is as secret as the signing key: 'keyPairFromSeed' turns it
 -- back into the same pair.
@@ -618,7 +618,8 @@ instance MLDSA MLDSA87 where
 
 foreign import ccall unsafe "crypton_mldsa44_keypair_internal"
     c_mldsa44_keypair :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> IO CInt
-foreign import ccall unsafe "crypton_mldsa44_signature_internal"
+-- Signing starts over until a signature is good, so it is a safe call.
+foreign import ccall safe "crypton_mldsa44_signature_internal"
     c_mldsa44_sign
         :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
         -> Ptr Word8 -> Ptr Word8 -> CInt -> IO CInt
@@ -631,7 +632,7 @@ foreign import ccall unsafe "crypton_mldsa44_pk_from_sk"
 
 foreign import ccall unsafe "crypton_mldsa65_keypair_internal"
     c_mldsa65_keypair :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> IO CInt
-foreign import ccall unsafe "crypton_mldsa65_signature_internal"
+foreign import ccall safe "crypton_mldsa65_signature_internal"
     c_mldsa65_sign
         :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
         -> Ptr Word8 -> Ptr Word8 -> CInt -> IO CInt
@@ -644,7 +645,7 @@ foreign import ccall unsafe "crypton_mldsa65_pk_from_sk"
 
 foreign import ccall unsafe "crypton_mldsa87_keypair_internal"
     c_mldsa87_keypair :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> IO CInt
-foreign import ccall unsafe "crypton_mldsa87_signature_internal"
+foreign import ccall safe "crypton_mldsa87_signature_internal"
     c_mldsa87_sign
         :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
         -> Ptr Word8 -> Ptr Word8 -> CInt -> IO CInt

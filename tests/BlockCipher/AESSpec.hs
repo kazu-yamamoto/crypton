@@ -8,6 +8,7 @@ import qualified Crypto.Cipher.AES as AES
 import Crypto.Cipher.Types
 import Crypto.Error
 import Crypto.Hash (Digest, SHA256, hash)
+import Crypto.Number.Serialize (i2ospOf_)
 import qualified Data.ByteArray as BA
 import qualified Data.ByteString as B
 import Data.Maybe
@@ -386,6 +387,99 @@ oneShotTests = describe "Crypto.Cipher.AES.GCM" $ do
          in (GCM.decrypt ctx16 iv16 B.empty (c' `B.append` t') 16 :: Maybe B.ByteString)
                 `shouldBe` Nothing
 
+-- OCB fed in chunks must equal one call: each call used to restart the
+-- block index, so equal-sized chunks could be swapped under a valid tag
+ocbChunkTests :: Spec
+ocbChunkTests = describe "OCB in chunks" $ do
+    it "equals one call" $
+        forM_ splits $ \(as, ms) ->
+            enc (chunks as aad) (chunks ms msg) `shouldBe` enc [aad] [msg]
+    it "does not accept swapped chunks" $ do
+        let three = B.replicate 48 0x5a
+            (cs, tag) = enc [] (chunks [16, 16] three)
+            swapped = B.concat [B.drop 32 cs, B.take 16 (B.drop 16 cs), B.take 16 cs]
+        snd (dec (chunks [16, 16] swapped)) `shouldNotBe` tag
+  where
+    ctx = throwCryptoError (cipherInit (B.pack [0 .. 15])) :: AES.AES128
+    start = throwCryptoError (aeadInit AEAD_OCB ctx (B.pack [0 .. 11]))
+    aad = B.pack (take 77 [100 ..])
+    msg = B.pack (take 300 [1 ..])
+    -- block-aligned chunks with a partial one last, below and above the
+    -- eight blocks the C processes in a group
+    splits = [([16], [16]), ([16, 32], [16, 16, 16]), ([64], [160, 32]), ([], [256])]
+    chunks [] bs = [bs]
+    chunks (n : ns) bs = let (h, t) = B.splitAt n bs in h : chunks ns t
+    run step as ms =
+        let a0 = foldl' aeadAppendHeader start as
+            go a [] = ([], a)
+            go a (m : rest) =
+                let (c, a') = step a m
+                    (cs, a'') = go a' rest
+                 in (c : cs, a'')
+            (outs, a1) = go a0 ms
+         in (B.concat outs, BA.convert (aeadFinalize a1 16) :: ByteString)
+    enc = run aeadEncrypt
+    dec = run aeadDecrypt ([] :: [ByteString])
+
+-- A header in pieces is the header they make up, wherever it is cut.  Each
+-- piece used to be padded, so "a\0", "b" and "a", "b\0" had the same tag.
+headerPieceTests :: Spec
+headerPieceTests =
+    describe "header in pieces" $
+        forM_ [("GCM", AEAD_GCM), ("OCB", AEAD_OCB)] $ \(name, mode) -> do
+            let start = throwCryptoError (aeadInit mode ctx (B.pack [0 .. 11]))
+                run :: [ByteString] -> ByteString -> (ByteString, ByteString)
+                run hs msg =
+                    let (c, a) = aeadEncrypt (foldl' aeadAppendHeader start hs) msg
+                     in (c, BA.convert (aeadFinalize a 16) :: ByteString)
+                open :: [ByteString] -> ByteString -> (ByteString, ByteString)
+                open hs c =
+                    let (m, a) = aeadDecrypt (foldl' aeadAppendHeader start hs) c
+                     in (m, BA.convert (aeadFinalize a 16) :: ByteString)
+                messages = [B.empty, B.replicate 5 1, B.replicate 100 1]
+            it (name ++ " equals one call, cut once anywhere") $
+                forM_ messages $ \msg -> forM_ [0 .. B.length aad] $ \i -> do
+                    let hs = [B.take i aad, B.drop i aad]
+                        (c, tag) = run [aad] msg
+                    run hs msg `shouldBe` (c, tag)
+                    open hs c `shouldBe` (msg, tag)
+            it (name ++ " equals one call, in equal pieces") $
+                forM_ messages $ \msg -> forM_ [1 .. 40] $ \n ->
+                    run (pieces n aad) msg `shouldBe` run [aad] msg
+            it (name ++ " tells different headers apart") $
+                run ["a\0", "b"] "" `shouldNotBe` run ["a", "b\0"] ""
+  where
+    ctx = throwCryptoError (cipherInit (B.pack [0 .. 15])) :: AES.AES128
+    aad = B.pack [1 .. 150]
+    pieces n bs
+        | B.null bs = []
+        | otherwise = let (h, t) = B.splitAt n bs in h : pieces n t
+
+-- The counter is the whole 128-bit block, so it has to carry past 32 and 64
+-- bits and wrap at 128.  AES-NI used to stop at 64.
+ctrCarryTests :: Spec
+ctrCarryTests =
+    describe "CTR counter carry" $ do
+        ctrCarry
+            "AES128"
+            (throwCryptoError (cipherInit (B.replicate 16 1)) :: AES.AES128)
+        ctrCarry
+            "AES192"
+            (throwCryptoError (cipherInit (B.replicate 24 1)) :: AES.AES192)
+        ctrCarry
+            "AES256"
+            (throwCryptoError (cipherInit (B.replicate 32 1)) :: AES.AES256)
+
+ctrCarry :: BlockCipher cipher => String -> cipher -> Spec
+ctrCarry name ctx =
+    it name $
+        forM_ [32, 64, 128 :: Int] $ \bits -> forM_ [1 .. 20] $ \left -> do
+            let start = (5 * 2 ^ bits - left) `mod` 2 ^ (128 :: Int) :: Integer
+                block i = i2ospOf_ 16 ((start + i) `mod` 2 ^ (128 :: Int)) :: ByteString
+                stream = ecbEncrypt ctx (B.concat (map block [0 .. 39]))
+                iv = fromJust (makeIV (block 0))
+            ctrCombine ctx iv (B.replicate 630 0) `shouldBe` B.take 630 stream
+
 spec :: Spec
 spec = do
     testBlockCipher128 kats128 (undefined :: AES.AES128)
@@ -393,5 +487,8 @@ spec = do
     testBlockCipher128 kats256 (undefined :: AES.AES256)
     aeadIVLengthTests
     aeadTagLengthTests
+    ocbChunkTests
     gcmLongTests
     oneShotTests
+    headerPieceTests
+    ctrCarryTests

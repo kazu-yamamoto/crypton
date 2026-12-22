@@ -9,10 +9,12 @@ module EdDSASpec (spec) where
 
 import Crypto.ECC
 import Crypto.Error
+import Crypto.Hash (hashWith)
 import Crypto.Hash.Algorithms
 import Crypto.Hash.IO
 import qualified Crypto.PubKey.EdDSA as EdDSA
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase)
+import qualified Data.ByteString as B
 import Imports
 
 data Vec
@@ -236,8 +238,30 @@ doNegVerifyTest NegVec{..} =
     !sig = throwCryptoError $ EdDSA.signature negPrx negAlg negSig
     !pub = throwCryptoError $ EdDSA.publicKey negPrx negAlg negPub
 
+-- Two signatures of one message that differ only in the public key hashed
+-- into them give the secret key away, so the one handed in must not count.
+doOtherPublicKeyTest :: Spec
+doOtherPublicKeyTest = do
+    it "sign" $ EdDSA.sign prx sec other msg `shouldBe` EdDSA.sign prx sec pub msg
+    it "signCtx" $
+        EdDSA.signCtx prx ctx sec other msg `shouldBe` EdDSA.signCtx prx ctx sec pub msg
+    it "signPh" $
+        EdDSA.signPh prx ctx sec other dig `shouldBe` EdDSA.signPh prx ctx sec pub dig
+    it "verifies under the secret key's own public key" $
+        EdDSA.verify prx pub msg (EdDSA.sign prx sec other msg) `shouldBe` True
+  where
+    prx = Just Curve_Edwards25519
+    key b = throwCryptoError $ EdDSA.secretKey prx (B.replicate 32 b)
+    sec = key 7
+    pub = EdDSA.toPublic prx SHA512 sec
+    other = EdDSA.toPublic prx SHA512 (key 8)
+    msg = "message" :: ByteString
+    ctx = "context" :: ByteString
+    dig = hashWith SHA512 msg
+
 spec :: Spec
 spec = do
+    describe "ignores a public key of another secret key" doOtherPublicKeyTest
     describe "gen publickey" $ zipWithM_ doPublicKeyTest [katZero ..] vectors
     describe "gen signature" $ zipWithM_ doSignatureTest [katZero ..] vectors
     describe "verify sig" $ zipWithM_ doVerifyTest [katZero ..] vectors

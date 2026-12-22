@@ -22,6 +22,11 @@ import Foreign.Ptr (Ptr, plusPtr)
 
 -- | Pool of Entropy. Contains a self-mutating pool of entropy,
 -- that is always guaranteed to contain data.
+--
+-- /WARNING:/ The pool is ordinary memory, and nothing notices a copy of it:
+-- after a @forkProcess@, or a restore from a saved image, both copies hand
+-- out the same bytes until each refills.  Create a pool after forking, or use
+-- 'Crypto.Random.Entropy.getEntropy', which keeps nothing.
 data EntropyPool = EntropyPool [EntropyBackend] (MVar Int) ScrubbedBytes
 
 -- size of entropy pool by default

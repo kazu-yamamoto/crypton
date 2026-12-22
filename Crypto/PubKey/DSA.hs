@@ -57,6 +57,7 @@ module Crypto.PubKey.DSA (
 import Crypto.Debug (DebugShow (..))
 import Data.Data
 
+import Crypto.Error
 import Crypto.Hash
 import Crypto.Internal.ByteArray (ByteArrayAccess)
 import Crypto.Internal.Imports
@@ -241,13 +242,16 @@ sign pk hashAlg msg = signDigest pk (hashWith hashAlg msg)
 signDigest
     :: (HashAlgorithm hash, MonadRandom m)
     => PrivateKey -> Digest hash -> m Signature
-signDigest pk digest = do
-    k <- generateMax q
-    case signDigestWith k pk digest of
-        Nothing -> signDigest pk digest
-        Just sig -> return sig
+signDigest pk digest
+    -- no nonce would ever do, and the search for one would not end
+    | q < 2 || g `mod` p == 0 = throwCryptoError (CryptoFailed CryptoError_ParameterInvalid)
+    | otherwise = do
+        k <- generateMax q
+        case signDigestWith k pk digest of
+            Nothing -> signDigest pk digest
+            Just sig -> return sig
   where
-    (Params _ _ q) = private_params pk
+    (Params p g q) = private_params pk
 
 -- | verify a bytestring using the public key.
 verify

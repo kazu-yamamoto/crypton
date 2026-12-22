@@ -118,12 +118,19 @@ void SIZED(crypton_aesni_encrypt_ctr)(uint8_t *output, aes_key *key, aes_block *
 	__m128i *k = (__m128i *) key->data;
 	__m128i bswap_mask = _mm_setr_epi8(7,6,5,4,3,2,1,0,15,14,13,12,11,10,9,8);
 	__m128i one        = _mm_set_epi32(0,1,0,0);
+	__m128i carry      = _mm_set_epi32(0,0,0,1);
+	uint64_t until;
 	uint32_t nb_blocks = len / 16;
 	uint32_t part_block_len = len % 16;
 
 	/* get the IV in little endian format */
 	__m128i iv = _mm_loadu_si128((__m128i *) _iv);
 	iv = _mm_shuffle_epi8(iv, bswap_mask);
+
+	/* the blocks left before the low half of the counter comes to zero and
+	 * carries into the high one; 0 stands for 2^64 */
+	memcpy(&until, _iv->b + 8, 8);
+	until = 0 - be64_to_cpu(until);
 
 	PRELOAD_ENC(k);
 
@@ -139,6 +146,8 @@ void SIZED(crypton_aesni_encrypt_ctr)(uint8_t *output, aes_key *key, aes_block *
 		_mm_storeu_si128((__m128i *) output, m);
 		/* iv += 1 */
 		iv = _mm_add_epi64(iv, one);
+		if (--until == 0)
+			iv = _mm_add_epi64(iv, carry);
 	}
 
 	if (part_block_len != 0) {

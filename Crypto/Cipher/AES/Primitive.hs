@@ -174,7 +174,7 @@ sizeGCMKey :: Int
 sizeGCMKey = 832
 
 sizeOCB :: Int
-sizeOCB = 160
+sizeOCB = 208
 
 sizeCCM :: Int
 sizeCCM = 80
@@ -456,11 +456,13 @@ doXTS f (key1, key2) iv spoint input
 -- | initialize a gcm context
 {-# NOINLINE gcmInit #-}
 gcmInit :: ByteArrayAccess iv => AES -> iv -> AESGCM
-gcmInit ctx iv = unsafeDoIO $ do
-    sm <- B.alloc sizeGCM $ \gcmStPtr ->
-        withKeyAndIV ctx iv $ \k v ->
-            c_aes_gcm_init (castPtr gcmStPtr) k v (fromIntegral $ B.length iv)
-    return $ AESGCM sm
+gcmInit ctx iv
+    | B.overCLength (B.length iv) = error tooLongMessage
+    | otherwise = unsafeDoIO $ do
+        sm <- B.alloc sizeGCM $ \gcmStPtr ->
+            withKeyAndIV ctx iv $ \k v ->
+                c_aes_gcm_init (castPtr gcmStPtr) k v (fromIntegral $ B.length iv)
+        return $ AESGCM sm
 
 -- | How long a message may be and still be handed to an unsafe foreign call.
 -- Four kibibytes is about half a microsecond of work, and it takes in a

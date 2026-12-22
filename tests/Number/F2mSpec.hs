@@ -1,5 +1,6 @@
 module Number.F2mSpec (spec) where
 
+import Control.Exception (evaluate)
 import Crypto.Number.Basic (log2)
 import Crypto.Number.F2m
 import Data.Bits
@@ -100,6 +101,32 @@ divTests =
             \(Positive m) (NonNegative a) (NonNegative b) ->
                 isNothing (invF2m m b) || divF2m m (mulF2m m a b) b == Just (modF2m m a)
 
+-- There is no field to take the root in, and the search for it had no end.
+sqrtTests =
+    describe "sqrtF2m" $
+        it "refuses a modulus of degree zero" $
+            evaluate (sqrtF2m 1 1) `shouldThrow` anyErrorCall
+
+-- An even degree used to be given the half trace, which is no root there.
+quadraticTests =
+    describe "quadraticF2m" $ do
+        it "answers exactly where there is a root, in small fields" $
+            [ (fx, a)
+            | fx <- [0x7, 0xb, 0x13, 0x25, 0x43, 0x11b]
+            , let field = [0 .. 2 ^ log2 fx - 1]
+                  sq x = squareF2m fx x `addF2m` x
+            , a <- field
+            , case quadraticF2m fx a of
+                Just x -> sq x /= a
+                Nothing -> a `elem` map sq field
+            ]
+                `shouldBe` []
+        prop "solves in GF(2^128)" $ \(NonNegative x') ->
+            let fx = 2 ^ (128 :: Int) + 0x87
+                x = powF2m fx (x' + 2) 12345
+                a = squareF2m fx x `addF2m` x
+             in quadraticF2m fx a `elem` [Just x, Just (x `addF2m` 1)]
+
 spec :: Spec
 spec = do
     addTests
@@ -109,3 +136,5 @@ spec = do
     powTests
     invTests
     divTests
+    quadraticTests
+    sqrtTests

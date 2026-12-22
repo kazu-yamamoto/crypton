@@ -523,15 +523,29 @@ void crypton_aes_decrypt_xts(aes_block *output, aes_key *k1, aes_key *k2, aes_bl
 	d(output, k1, k2, dataunit, spoint, input, nb_blocks);
 }
 
+/* The additional data may end inside a block.  Its bytes are in the tag by
+ * then and the multiplication is still due, before anything else is hashed. */
+static void gcm_aad_end(aes_gcm *gcm)
+{
+	if (gcm->length_input == 0 && (gcm->length_aad & 15) != 0)
+		crypton_gf_mul(&gcm->tag, gcm->htable);
+}
+
 void crypton_aes_gcm_encrypt(uint8_t *output, aes_gcm *gcm, aes_key *key, uint8_t *input, uint32_t length)
 {
 	gcm_crypt_f e = GET_GCM_ENCRYPT(key->strength);
+	if (length == 0)
+		return;
+	gcm_aad_end(gcm);
 	e(output, gcm, key, input, length);
 }
 
 void crypton_aes_gcm_decrypt(uint8_t *output, aes_gcm *gcm, aes_key *key, uint8_t *input, uint32_t length)
 {
 	gcm_crypt_f d = GET_GCM_DECRYPT(key->strength);
+	if (length == 0)
+		return;
+	gcm_aad_end(gcm);
 	d(output, gcm, key, input, length);
 }
 
@@ -603,7 +617,7 @@ static void gcm_message_init(aes_gcm *gcm, uint8_t *iv, uint32_t len)
 		block128_copy_bytes(&gcm->iv, iv, 12);
 		gcm->iv.b[15] = 0x01;
 	} else {
-		uint32_t origlen = len << 3;
+		uint64_t origlen = (uint64_t) len << 3;
 		int i;
 		for (; len >= 16; len -= 16, iv += 16) {
 			block128_xor(&gcm->iv, (block128 *) iv);
@@ -633,10 +647,26 @@ void crypton_aes_gcm_init(aes_gcm *gcm, aes_key *key, uint8_t *iv, uint32_t len)
 
 /* Crypto.Cipher.AES.Primitive reads length_input at this offset */
 typedef char crypton_gcm_length_input_offset[offsetof(aes_gcm, length_input) == 312 ? 1 : -1];
+/* Crypto.Cipher.AES.Primitive allocates sizeOCB bytes */
+typedef char crypton_ocb_size[sizeof(aes_ocb) <= 208 ? 1 : -1];
 
 void crypton_aes_gcm_aad(aes_gcm *gcm, uint8_t *input, uint32_t length)
 {
+	uint32_t part = gcm->length_input == 0 ? gcm->length_aad & 15 : 0;
+
 	gcm->length_aad += length;
+	if (part > 0) {
+		/* carry on with the block the previous call left open */
+		uint32_t i, n = length < 16 - part ? length : 16 - part;
+
+		for (i = 0; i < n; i++)
+			gcm->tag.b[part + i] ^= input[i];
+		if (part + n < 16)
+			return;
+		crypton_gf_mul(&gcm->tag, gcm->htable);
+		input += n;
+		length -= n;
+	}
 	for (; length >= 64; input += 64, length -= 64) {
 		gcm_ghash_add4(gcm, (const block128 *) input);
 	}
@@ -644,18 +674,19 @@ void crypton_aes_gcm_aad(aes_gcm *gcm, uint8_t *input, uint32_t length)
 		gcm_ghash_add(gcm, (block128 *) input);
 	}
 	if (length > 0) {
-		aes_block tmp;
-		block128_zero(&tmp);
-		block128_copy_bytes(&tmp, input, length);
-		gcm_ghash_add(gcm, &tmp);
+		/* left open for the next call, or for gcm_aad_end to close */
+		block128_xor_bytes(&gcm->tag, input, length);
+		if (gcm->length_input != 0)
+			crypton_gf_mul(&gcm->tag, gcm->htable);
 	}
-
 }
 
 void crypton_aes_gcm_finish(uint8_t *tag, aes_gcm *gcm, aes_key *key)
 {
 	aes_block lblock;
 	int i;
+
+	gcm_aad_end(gcm);
 
 	/* tag = (tag-1 xor (lenbits(a) | lenbits(c)) ) . H */
 	lblock.q[0] = cpu_to_be64(gcm->length_aad << 3);
@@ -1003,10 +1034,11 @@ static inline void ocb_block_double(block128 *d, block128 *s)
 	d->b[15] = (s->b[15] << 1) ^ ((tmp >> 7) * 0x87);
 }
 
-static void ocb_get_L_i(block128 *l, block128 *lis, unsigned int i)
+static void ocb_get_L_i(block128 *l, block128 *lis, uint64_t n)
 {
 #define L_CACHED 4
-	i = bitfn_ntz(i);
+	unsigned int i = (uint32_t) n ? bitfn_ntz((uint32_t) n)
+	                              : 32 + bitfn_ntz((uint32_t) (n >> 32));
 	if (i < L_CACHED) {
 		block128_copy(l, &lis[i]);
 	} else {
@@ -1088,15 +1120,19 @@ void crypton_aes_ocb_init(aes_ocb *ocb, aes_key *key, uint8_t *iv, uint32_t len,
 	block128_zero(&ocb->sum_aad);
 	block128_zero(&ocb->sum_enc);
 	block128_zero(&ocb->offset_aad);
+	ocb->blocks_aad = 0;
+	ocb->part_len = 0;
+	ocb->blocks_enc = 0;
 }
 
-void crypton_aes_ocb_aad(aes_ocb *ocb, aes_key *key, uint8_t *input, uint32_t length)
+static void ocb_aad_blocks(aes_ocb *ocb, aes_key *key, uint8_t *input, uint32_t blocks)
 {
 	block128 tmp;
 	block128 buf[OCB_WAY];
-	uint32_t blocks = length / 16;
-	unsigned int i = 1, j;
+	uint64_t i = ocb->blocks_aad + 1;
+	unsigned int j;
 
+	ocb->blocks_aad += blocks;
 	for (; blocks >= OCB_WAY; blocks -= OCB_WAY, input += 16 * OCB_WAY) {
 		for (j = 0; j < OCB_WAY; j++, i++) {
 			ocb_get_L_i(&tmp, ocb->li, i);
@@ -1117,22 +1153,54 @@ void crypton_aes_ocb_aad(aes_ocb *ocb, aes_key *key, uint8_t *input, uint32_t le
 		crypton_aes_encrypt_block(&tmp, key, &tmp);
 		block128_xor_aligned(&ocb->sum_aad, &tmp);
 	}
+}
 
-	length = length % 16; /* Bytes in final block */
+/* Only the last block may be a partial one, and which is last is not known
+ * until crypton_aes_ocb_finish, so the bytes past a whole block wait. */
+void crypton_aes_ocb_aad(aes_ocb *ocb, aes_key *key, uint8_t *input, uint32_t length)
+{
+	/* an empty piece may come as a null pointer, which memcpy refuses */
+	if (length == 0)
+		return;
+
+	if (ocb->part_len > 0) {
+		uint32_t n = 16 - ocb->part_len;
+
+		if (n > length)
+			n = length;
+		memcpy(ocb->part_aad.b + ocb->part_len, input, n);
+		ocb->part_len += n;
+		input += n;
+		length -= n;
+		if (ocb->part_len < 16)
+			return;
+		ocb_aad_blocks(ocb, key, ocb->part_aad.b, 1);
+		ocb->part_len = 0;
+	}
+
+	ocb_aad_blocks(ocb, key, input, length / 16);
+	input += length - length % 16;
+	length = length % 16;
 	if (length > 0) {
-		block128_xor_aligned(&ocb->offset_aad, &ocb->lstar);
-		block128_zero(&tmp);
-		block128_copy_bytes(&tmp, input, length);
-		tmp.b[length] = 0x80;
-		block128_xor_aligned(&tmp, &ocb->offset_aad);
-		crypton_aes_encrypt_block(&tmp, key, &tmp);
-		block128_xor_aligned(&ocb->sum_aad, &tmp);
+		memcpy(ocb->part_aad.b, input, length);
+		ocb->part_len = length;
 	}
 }
 
 void crypton_aes_ocb_finish(uint8_t *tag, aes_ocb *ocb, aes_key *key)
 {
 	block128 tmp;
+
+	if (ocb->part_len > 0) {
+		block128_xor_aligned(&ocb->offset_aad, &ocb->lstar);
+		block128_zero(&tmp);
+		block128_copy_bytes(&tmp, ocb->part_aad.b, ocb->part_len);
+		tmp.b[ocb->part_len] = 0x80;
+		block128_xor_aligned(&tmp, &ocb->offset_aad);
+		crypton_aes_encrypt_block(&tmp, key, &tmp);
+		block128_xor_aligned(&ocb->sum_aad, &tmp);
+		ocb->part_len = 0;
+	}
 
 	block128_vxor_aligned(&tmp, &ocb->sum_enc, &ocb->offset_enc);
 	block128_xor_aligned(&tmp, &ocb->ldollar);
@@ -1368,8 +1436,10 @@ static void ocb_generic_crypt(uint8_t *output, aes_ocb *ocb, aes_key *key,
 	block128 tmp, pad;
 	block128 offsets[OCB_WAY], buf[OCB_WAY];
 	uint32_t blocks = length / 16;
-	unsigned int i = 1, j;
+	uint64_t i = ocb->blocks_enc + 1;
+	unsigned int j;
 
+	ocb->blocks_enc += blocks;
 	for (; blocks >= OCB_WAY;
 	     blocks -= OCB_WAY, input += 16 * OCB_WAY, output += 16 * OCB_WAY) {
 		for (j = 0; j < OCB_WAY; j++, i++) {
