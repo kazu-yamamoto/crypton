@@ -150,12 +150,13 @@ spec = do
     -- the input is only a length, which the check refuses before reading
     it "refuses a message past 2^38 - 64 bytes with a 96-bit nonce" $ do
         huge <- unsafePackCStringLen (nullPtr, 2 ^ (38 :: Int) - 63)
-        let st =
-                CP.initialize
-                    (throwCryptoError $ CP.key (B.replicate 32 0))
-                    (throwCryptoError $ CP.nonce12 (B.replicate 12 0))
-        evaluate (fst (CP.encrypt huge st)) `shouldThrow` anyErrorCall
-        evaluate (fst (CP.decrypt huge st)) `shouldThrow` anyErrorCall
+        forM_ [CP.nonce12 (B.replicate 12 0), CP.nonce8 constant iv] $ \nonce -> do
+            let st =
+                    CP.initialize
+                        (throwCryptoError $ CP.key (B.replicate 32 0))
+                        (throwCryptoError nonce)
+            evaluate (fst (CP.encrypt huge st)) `shouldThrow` anyErrorCall
+            evaluate (fst (CP.decrypt huge st)) `shouldThrow` anyErrorCall
   where
     runEncrypt =
         let ini =

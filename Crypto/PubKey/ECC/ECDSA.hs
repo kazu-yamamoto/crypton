@@ -36,6 +36,7 @@ import Data.ByteArray (ByteArrayAccess)
 import qualified Data.ByteArray as B
 import Data.Data
 
+import Crypto.Error
 import Crypto.Hash
 import Crypto.Number.ModArithmetic (inverse)
 import Crypto.PubKey.ECC.Prim
@@ -192,13 +193,11 @@ signWith k pk hashAlg msg = signDigestWith k pk (hashWith hashAlg msg)
 signExtendedDigest
     :: (HashAlgorithm hash, MonadRandom m)
     => PrivateKey -> Digest hash -> m ExtendedSignature
-signExtendedDigest pk@(PrivateKey curve key) digest = do
+signExtendedDigest pk digest = do
     extra <- getRandomBytes 32
     return $
-        rfc6979Nonce (getHashAlg digest) n key digest extra $ \k ->
+        nonceWith (getHashAlg digest) pk digest extra $ \k ->
             signExtendedDigestWith k pk digest
-  where
-    n = ecc_n $ common_curve curve
 
 -- | Sign digest using the private key.
 --
@@ -270,7 +269,21 @@ recover hashAlg curve sig msg = recoverDigest curve sig $ hashWith hashAlg msg
 deterministicNonce
     :: (HashAlgorithm hashDRG, HashAlgorithm hashDigest)
     => hashDRG -> PrivateKey -> Digest hashDigest -> (Integer -> Maybe a) -> a
-deterministicNonce alg (PrivateKey curve key) digest =
-    rfc6979Nonce alg n key digest B.empty
+deterministicNonce alg pk digest = nonceWith alg pk digest B.empty
+
+nonceWith
+    :: (HashAlgorithm hashDRG, HashAlgorithm hashDigest)
+    => hashDRG
+    -> PrivateKey
+    -> Digest hashDigest
+    -> B.ScrubbedBytes
+    -> (Integer -> Maybe a)
+    -> a
+nonceWith alg (PrivateKey curve key)
+    -- no nonce would ever do, and the search for one would not end
+    | n < 3 || ecc_g cc == PointO =
+        throwCryptoError (CryptoFailed CryptoError_ParameterInvalid)
+    | otherwise = rfc6979Nonce alg n key
   where
-    n = ecc_n $ common_curve curve
+    cc = common_curve curve
+    n = ecc_n cc
