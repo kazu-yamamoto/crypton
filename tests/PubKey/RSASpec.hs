@@ -597,7 +597,8 @@ blindedKeyTests = describe "BlindedKey" $ do
         results `shouldBe` replicate 8 True
 
     -- Making a pair for a modulus with small factors throws, and the exception
-    -- used to stay in the table the Safer functions share.
+    -- used to stay in the table the Safer functions share.  The generator is
+    -- fixed because one draw in 27 is coprime to the modulus and does not throw.
     it "leaves other keys usable after one that cannot be blinded" $ do
         let smooth = product [2, 3, 5, 7, 11, 13] * 2 ^ (2000 :: Int)
             broken = key{RSA.private_pub = pub{RSA.public_n = smooth}}
@@ -605,8 +606,10 @@ blindedKeyTests = describe "BlindedKey" $ do
             signs = do
                 got <- RSA.signSaferDigest key dg
                 got `shouldBe` RSA.signDigest Nothing key dg
+            failing =
+                withTestDRG (TestDRG (1, 2, 3, 4, 5)) (RSA.signSaferDigest broken dg)
         signs
-        (RSA.signSaferDigest broken dg >>= evaluate . either (const 0) B.length)
+        evaluate (either (const 0) B.length failing)
             `shouldThrow` \CoprimesAssertionError -> True
         signs
     -- More keys than the Safer functions remember, interleaved, so that the
