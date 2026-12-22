@@ -7,6 +7,7 @@
 
 module EdDSASpec (spec) where
 
+import Control.Exception (evaluate)
 import Crypto.ECC
 import Crypto.Error
 import Crypto.Hash (hashWith)
@@ -259,8 +260,25 @@ doOtherPublicKeyTest = do
     ctx = "context" :: ByteString
     dig = hashWith SHA512 msg
 
+-- RFC 8032 has one byte for the length, which was cut to fit.
+doContextLengthTest :: Spec
+doContextLengthTest = do
+    it "255 bytes will do" $ verified 255 `shouldBe` True
+    it "256 bytes are refused" $ do
+        evaluate (sig 256) `shouldThrow` anyErrorCall
+        EdDSA.verifyCtx prx (ctx 256) pub msg (sig 255) `shouldBe` False
+  where
+    prx = Just Curve_Edwards25519
+    sec = throwCryptoError $ EdDSA.secretKey prx (B.replicate 32 7)
+    pub = EdDSA.toPublic prx SHA512 sec
+    msg = "message" :: ByteString
+    ctx n = B.replicate n 0x41
+    sig n = EdDSA.signCtx prx (ctx n) sec pub msg
+    verified n = EdDSA.verifyCtx prx (ctx n) pub msg (sig n)
+
 spec :: Spec
 spec = do
+    describe "context length" doContextLengthTest
     describe "ignores a public key of another secret key" doOtherPublicKeyTest
     describe "gen publickey" $ zipWithM_ doPublicKeyTest [katZero ..] vectors
     describe "gen signature" $ zipWithM_ doSignatureTest [katZero ..] vectors

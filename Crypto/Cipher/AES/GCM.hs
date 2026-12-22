@@ -247,8 +247,13 @@ tooLongForC aad input =
 -- 'Crypto.Cipher.AES.Primitive.gcmAeadInit' refuses the empty IV for this
 -- reason, and these four have to as well.  Only the empty one is refused:
 -- SP 800-38D allows every length from one byte up.
+--
+-- One past what the C can be told the length of is refused as well: it would
+-- be cut short, and equal another nonce.
 badNonce :: ByteArrayAccess nonce => nonce -> Bool
-badNonce nonce = B.length nonce == 0
+badNonce nonce = len == 0 || B.overCLength len
+  where
+    len = B.length nonce
 
 -- | GCM makes a sixteen-byte tag and a shorter one is a prefix of it.  Below
 -- 'minimumTagLength' it authenticates next to nothing, and past sixteen the

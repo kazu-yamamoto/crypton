@@ -242,6 +242,9 @@ verify
 verify prx = verifyCtx prx emptyCtx
 
 -- | Sign a message using the key pair under context @ctx@
+--
+-- A context longer than 255 bytes is an error, here and in 'signPh', and no
+-- signature verifies under one.
 signCtx
     :: ( EllipticCurveEdDSA curve
        , HashAlgorithm hash
@@ -318,17 +321,19 @@ signPhCtx
     -> PublicKey curve hash
     -> msg
     -> Signature curve hash
-signPhCtx prx ph ctx priv _pub msg =
-    let alg = undefined :: hash
-        (s, prefix) = scheduleSecret prx alg priv
-        pub = pointPublic prx (pointBaseSmul prx s) :: PublicKey curve hash
-        digR = hashWithDom prx alg ph ctx (bytes prefix) msg
-        r = decodeScalarNoErr prx digR
-        pR = pointBaseSmul prx r
-        bsR = encodePoint prx pR
-        sK = getK prx ph ctx pub bsR msg
-        sS = scalarAdd prx r (scalarMul prx sK s)
-     in encodeSignature prx (bsR, pR, sS)
+signPhCtx prx ph ctx priv _pub msg
+    | B.length ctx > maxContextLength = error "EdDSA: a context is limited to 255 bytes"
+    | otherwise =
+        let alg = undefined :: hash
+            (s, prefix) = scheduleSecret prx alg priv
+            pub = pointPublic prx (pointBaseSmul prx s) :: PublicKey curve hash
+            digR = hashWithDom prx alg ph ctx (bytes prefix) msg
+            r = decodeScalarNoErr prx digR
+            pR = pointBaseSmul prx r
+            bsR = encodePoint prx pR
+            sK = getK prx ph ctx pub bsR msg
+            sS = scalarAdd prx r (scalarMul prx sK s)
+         in encodeSignature prx (bsR, pR, sS)
 
 verifyPhCtx
     :: ( EllipticCurveEdDSA curve
@@ -349,12 +354,18 @@ verifyPhCtx prx ph ctx pub msg sig =
         CryptoPassed verified -> verified
         CryptoFailed _ -> False
   where
-    doVerify = do
-        (bsR, pR, sS) <- decodeSignature prx sig
-        nPub <- pointNegate prx `fmap` publicPoint prx pub
-        let sK = getK prx ph ctx pub bsR msg
-            pR' = pointsSmulVarTime prx sS sK nPub
-        return (pR == pR')
+    doVerify
+        | B.length ctx > maxContextLength = CryptoFailed CryptoError_ParameterInvalid
+        | otherwise = do
+            (bsR, pR, sS) <- decodeSignature prx sig
+            nPub <- pointNegate prx `fmap` publicPoint prx pub
+            let sK = getK prx ph ctx pub bsR msg
+                pR' = pointsSmulVarTime prx sS sK nPub
+            return (pR == pR')
+
+-- | RFC 8032 writes the length of a context in one byte.
+maxContextLength :: Int
+maxContextLength = 255
 
 emptyCtx :: Bytes
 emptyCtx = B.empty
