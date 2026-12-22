@@ -241,10 +241,19 @@ static void poly_sqr(limb_t *t, const limb_t *a, uint32_t n)
 	}
 }
 
+/* Folding a word must put nothing back into that word, so the second term has
+ * to be at least a word below the leading one; and a degree that is a multiple
+ * of the word leaves a whole word unfolded.  Every named curve qualifies. */
+static int reducible_by_words(uint32_t m, uint32_t second)
+{
+	return m % LIMB_BITS != 0 && m - second >= LIMB_BITS;
+}
+
 /* r = t mod fx, where fx is x^m plus the terms given, which are public
  *
  * Everything above bit m comes back in as those terms, a word at a time, and
  * then what is left above bit m within its own word is folded the same way.
+ * That is enough where reducible_by_words says so.
  */
 static void poly_reduce(limb_t *r, limb_t *t, uint32_t n, uint32_t m,
                         const uint32_t *terms, uint32_t nterms)
@@ -432,6 +441,8 @@ int crypton_f2m_mul(uint8_t *outx, uint8_t *outy,
 		free(tmp);
 		if (m == 0 || f.nterms == 0)
 			return -1;
+		if (!reducible_by_words(m, f.terms[f.nterms - 1]))
+			return -1; /* the caller has a ladder that takes it */
 	}
 
 	n = (f.m + LIMB_BITS) / LIMB_BITS; /* room for the degree itself */

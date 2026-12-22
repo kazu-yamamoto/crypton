@@ -9,9 +9,9 @@
 -- <https://csrc.nist.gov/pubs/fips/204/final FIPS 204>, in all three
 -- parameter sets.
 --
--- > (vk, sk) <- generateKeyPair MLDSA65
+-- > (vk, sk) <- generateKeyPair (Proxy :: Proxy MLDSA65)
 -- > sig      <- sign sk emptyContext message
--- > verify vk emptyContext message sig
+-- > print (verify vk emptyContext message sig)
 --
 -- What 'generateKeyPair' and 'sign' draw their randomness from is the
 -- 'Crypto.Random.MonadRandom' instance in use.  Its documentation says what
@@ -357,7 +357,7 @@ generateKeyPair p = do
 -- private key be the seed, the expanded key, or both -- has to generate it
 -- here:
 --
--- > (vk, sk, seed) <- generateKeyPairAndSeed MLDSA65
+-- > (vk, sk, seed) <- generateKeyPairAndSeed (Proxy :: Proxy MLDSA65)
 --
 -- The seed is as secret as the signing key: 'keyPairFromSeed' turns it
 -- back into the same pair.

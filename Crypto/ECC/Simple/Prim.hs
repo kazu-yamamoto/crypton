@@ -186,7 +186,7 @@ pointMul (Scalar n) p
             | isPointValid (Proxy :: Proxy curve) px py ->
                 answer slow $
                     curveMul
-                        (Prime pr a (curveEccB cc))
+                        (Prime pr (a `mod` pr) (curveEccB cc `mod` pr))
                         (curveEccN cc)
                         n
                         px

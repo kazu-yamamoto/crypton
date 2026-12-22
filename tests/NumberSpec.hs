@@ -4,6 +4,7 @@ module NumberSpec (spec) where
 
 import Imports
 
+import Control.Exception (evaluate)
 import Crypto.Number.Basic
 import Crypto.Number.Generate
 import Crypto.Number.ModArithmetic
@@ -265,6 +266,15 @@ inverseTests = describe "inverse" $ do
 spec :: Spec
 spec = do
     primalityTests
+    it "gcde with a zero" $ do
+        gcde 5 0 `shouldBe` (1, 0, 5)
+        gcde (-5) 0 `shouldBe` (-1, 0, 5)
+        gcde 0 5 `shouldBe` (0, 1, 5)
+        let (_, _, d) = gcde 0 0 in d `shouldBe` 0
+    -- both used to return the buffer as it was allocated
+    it "i2osp refuses a negative number" $ do
+        evaluate (BE.i2osp (-5) :: Bytes) `shouldThrow` anyErrorCall
+        evaluate (LE.i2osp (-5) :: Bytes) `shouldThrow` anyErrorCall
     exponentiationTests
     inverseTests
     prop "num-bits" $ \(Int1_2901 i) ->
