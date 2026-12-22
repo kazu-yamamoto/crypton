@@ -112,7 +112,7 @@ initialize nbRounds key nonce
         error "ChaCha: nonce length should be 64 or 96 bits"
     | nbRounds `notElem` [8, 12, 20] = error "ChaCha: rounds should be 8, 12 or 20"
     | otherwise = unsafeDoIO $ do
-        stPtr <- B.alloc 132 $ \stPtr ->
+        stPtr <- B.alloc 136 $ \stPtr ->
             B.withByteArray nonce $ \noncePtr ->
                 B.withByteArray key $ \keyPtr ->
                     ccrypton_chacha_init stPtr nbRounds kLen keyPtr nonceLen noncePtr
@@ -143,7 +143,7 @@ initializeX nbRounds key nonce
     | nbRounds `notElem` [8, 12, 20] =
         error "XChaCha: rounds should be 8, 12 or 20"
     | otherwise = unsafeDoIO $ do
-        stPtr <- B.alloc 132 $ \stPtr ->
+        stPtr <- B.alloc 136 $ \stPtr ->
             B.withByteArray nonce $ \noncePtr ->
                 B.withByteArray key $ \keyPtr ->
                     ccrypton_xchacha_init stPtr nbRounds keyPtr noncePtr
