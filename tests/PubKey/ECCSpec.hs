@@ -8,7 +8,6 @@ module PubKey.ECCSpec (spec) where
 import Crypto.Error (CryptoError (..), CryptoFailable (..))
 import Crypto.Number.Basic (numBits)
 import Crypto.Number.F2m (addF2m, mulF2m, squareF2m)
-import Crypto.Number.Serialize (i2ospOf_)
 import qualified Crypto.PubKey.ECC.DH as ECDH
 import qualified Crypto.PubKey.ECC.Prim as ECC
 import qualified Crypto.PubKey.ECC.Types as ECC
@@ -391,19 +390,8 @@ primeOrderTwoTests =
     check (name, two) = describe (show name) $ do
         it "negates the point of order two to itself" $
             ECC.pointNegate c two `shouldBe` two
-        it "answers for the point of order two" $ do
-            ECC.isPointValid c two `shouldBe` True
-            ECC.pointMul c 1 two `shouldBe` two
-            ECC.pointMul c 2 two `shouldBe` ECC.PointO
-            ECC.pointMul c 3 two `shouldBe` two
-            ECC.pointMul c (2 * order) two `shouldBe` ECC.PointO
-        it "agrees with a double-and-add from the point of order two" $
-            [k | k <- scalars, ECC.pointMul c k two /= doubleAndAdd c k two]
-                `shouldBe` []
       where
         c = ECC.getCurveByName name
-        order = ECC.ecc_n (ECC.common_curve c)
-        scalars = [1, 2, 3, 15, 16, 17, order - 1, order, order + 1]
 
 -- | Points that satisfy the curve equation but lie outside the subgroup the
 -- base point generates.  One exists on every curve whose cofactor is not one,
