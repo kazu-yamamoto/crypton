@@ -129,6 +129,9 @@ typedef struct {
 	 * index where the previous one stopped */
 	uint64_t blocks_aad;
 	uint64_t blocks_enc;
+	/* additional data past the last whole block, kept for the next call */
+	block128 part_aad;
+	uint32_t part_len;
 } aes_ocb;
 
 /* size = 17*16= 272 */
