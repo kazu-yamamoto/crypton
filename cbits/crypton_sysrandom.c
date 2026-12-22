@@ -47,7 +47,7 @@
 #elif defined(__NetBSD__)
 #include <sys/param.h>
 #if __NetBSD_Version__ >= 1000000000
-#include <sys/random.h>
+#include <unistd.h>
 #define CRYPTON_SYSRANDOM_GETENTROPY 1
 #endif
 #elif defined(__wasi__)

@@ -164,7 +164,7 @@ scalarMul c a b
 -- @pointNegate c p@ returns point @q@ such that @pointAdd c p q == PointO@.
 pointNegate :: Curve -> Point -> Point
 pointNegate _ PointO = PointO
-pointNegate (CurveFP c) (Point x y) = Point x (ecc_p c - y)
+pointNegate (CurveFP c) (Point x y) = Point x (negate y `mod` ecc_p c)
 pointNegate CurveF2m{} (Point x y) = Point x (x `addF2m` y)
 
 -- | Elliptic Curve point addition.

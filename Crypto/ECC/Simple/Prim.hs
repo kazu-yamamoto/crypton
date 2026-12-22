@@ -60,7 +60,7 @@ pointNegate :: Curve curve => Point curve -> Point curve
 pointNegate PointO = PointO
 pointNegate point@(Point x y) =
     case curveType point of
-        CurvePrime (CurvePrimeParam p) -> Point x (p - y)
+        CurvePrime (CurvePrimeParam p) -> Point x (negate y `mod` p)
         CurveBinary{} -> Point x (x `addF2m` y)
 
 -- | Elliptic Curve point addition.
@@ -415,7 +415,7 @@ isPointValid proxy x y =
                 b = curveEccB cc
                 add = addF2m
                 mul = mulF2m fx
-                isValid e = modF2m fx e == e
+                isValid e = e >= 0 && modF2m fx e == e
              in and
                     [ isValid x
                     , isValid y
