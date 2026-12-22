@@ -1279,6 +1279,10 @@ static void ocb_aad_blocks(aes_ocb *ocb, aes_key *key, uint8_t *input, uint32_t 
  * until crypton_aes_ocb_finish, so the bytes past a whole block wait. */
 void crypton_aes_ocb_aad(aes_ocb *ocb, aes_key *key, uint8_t *input, uint32_t length)
 {
+	/* an empty piece may come as a null pointer, which memcpy refuses */
+	if (length == 0)
+		return;
+
 	if (ocb->part_len > 0) {
 		uint32_t n = 16 - ocb->part_len;
 
