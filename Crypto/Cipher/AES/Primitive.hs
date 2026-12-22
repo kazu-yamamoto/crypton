@@ -555,8 +555,16 @@ gcmFullEncrypt ctx (AESGCMKey gk) iv aad input taglen =
     -- safe call costs about 0.075 us whatever the length, which is a fifth of
     -- a 1440-byte packet and a percent of a 16 KiB record.
     call
-        | B.length input <= shortMessage = c_aes_gcm_full_encrypt_unsafe
+        | longestOf iv aad input <= shortMessage = c_aes_gcm_full_encrypt_unsafe
         | otherwise = c_aes_gcm_full_encrypt
+
+-- | How long the longest input of a one-shot call is: the C hashes the
+-- additional data, and an IV that is not 12 bytes, as well as the message.
+longestOf
+    :: (ByteArrayAccess iv, ByteArrayAccess aad, ByteArrayAccess ba)
+    => iv -> aad -> ba -> Int
+longestOf iv aad input = B.length iv `max` B.length aad `max` B.length input
+{-# INLINE longestOf #-}
 
 -- | Encrypt, and from a sample of the ciphertext just produced make the
 -- header protection mask, into buffers the caller owns.  QUIC takes its
@@ -602,7 +610,7 @@ gcmFullEncryptMask ctx (AESGCMKey gk) hpctx iv aad input taglen sampleoff outp m
                                 maskp
   where
     call
-        | B.length input <= shortMessage = c_aes_gcm_full_encrypt_mask_unsafe
+        | longestOf iv aad input <= shortMessage = c_aes_gcm_full_encrypt_mask_unsafe
         | otherwise = c_aes_gcm_full_encrypt_mask
 
 -- | The same the other way, with the tag compared here rather than by the
@@ -641,7 +649,7 @@ gcmFullDecrypt ctx (AESGCMKey gk) iv aad input tag = unsafeDoIO $ do
     return $ if r /= 0 then Just out else Nothing
   where
     call
-        | B.length input <= shortMessage = c_aes_gcm_full_decrypt_unsafe
+        | longestOf iv aad input <= shortMessage = c_aes_gcm_full_decrypt_unsafe
         | otherwise = c_aes_gcm_full_decrypt
 
 -- | Decrypt one message and hand back the tag that was computed over it,
@@ -685,7 +693,7 @@ gcmFullDecryptTag ctx (AESGCMKey gk) iv aad input taglen = unsafeDoIO $ do
     return (out, AuthTag $ B.convert (tagbs :: B.Bytes))
   where
     call
-        | B.length input <= shortMessage = c_aes_gcm_full_decrypt_tag_unsafe
+        | longestOf iv aad input <= shortMessage = c_aes_gcm_full_decrypt_tag_unsafe
         | otherwise = c_aes_gcm_full_decrypt_tag
 
 -- | append data which is only going to be authenticated to the GCM context.

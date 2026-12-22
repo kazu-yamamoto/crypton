@@ -29,6 +29,7 @@ import Crypto.Error
 import Crypto.Internal.ByteArray (ByteArray, ByteArrayAccess, ScrubbedBytes)
 import qualified Crypto.Internal.ByteArray as B
 import Crypto.Internal.Compat
+import Crypto.Internal.ForeignCall (pickSlowCall)
 import Crypto.Internal.Imports
 import Foreign.C.Types (CInt (..))
 import Foreign.Ptr (Ptr, plusPtr)
@@ -61,21 +62,22 @@ initBlowfish key
 --
 -- Input need to be a multiple of 8 bytes
 encrypt :: ByteArray ba => Context -> ba -> ba
-encrypt = through c_blowfish_encrypt
+encrypt = through c_blowfish_encrypt_unsafe c_blowfish_encrypt
 
 -- | Decrypt blocks
 --
 -- Input need to be a multiple of 8 bytes
 decrypt :: ByteArray ba => Context -> ba -> ba
-decrypt = through c_blowfish_decrypt
+decrypt = through c_blowfish_decrypt_unsafe c_blowfish_decrypt
 
 through
     :: ByteArray ba
     => (Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ())
+    -> (Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ())
     -> Context
     -> ba
     -> ba
-through f (Context ctx) input
+through short long (Context ctx) input
     | len `mod` 8 /= 0 =
         error "Crypto.Cipher.Blowfish: input length must be a multiple of 8"
     | otherwise = unsafeDoIO $
@@ -84,7 +86,15 @@ through f (Context ctx) input
                 B.withByteArray input $ \i ->
                     -- the C takes a uint32_t length, so go in pieces
                     B.inCLengths len $ \off n ->
-                        f c (out `plusPtr` off) (i `plusPtr` off) (fromIntegral n)
+                        pickSlowCall
+                            4
+                            n
+                            short
+                            long
+                            c
+                            (out `plusPtr` off)
+                            (i `plusPtr` off)
+                            (fromIntegral n)
   where
     len = B.length input
 
@@ -117,9 +127,17 @@ foreign import ccall unsafe "crypton_blowfish_init"
     c_blowfish_init :: Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_blowfish_encrypt"
+    c_blowfish_encrypt_unsafe
+        :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()
+
+foreign import ccall "crypton_blowfish_encrypt"
     c_blowfish_encrypt :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()
 
 foreign import ccall unsafe "crypton_blowfish_decrypt"
+    c_blowfish_decrypt_unsafe
+        :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()
+
+foreign import ccall "crypton_blowfish_decrypt"
     c_blowfish_decrypt :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> Word32 -> IO ()
 
 -- the work is what the cost says, so this one may take a while: it is a safe

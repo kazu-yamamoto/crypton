@@ -245,6 +245,17 @@ oneShotTests = describe "Crypto.Cipher.ChaCha.Poly1305" $ do
             ]
     it "decrypt undoes encrypt" $
         One.decrypt ctx nonce12 aad sealed 16 `shouldBe` Just plaintext
+    -- the length of the header decides the kind of foreign call as well
+    it "agrees with the step interface on a long header" $ do
+        let long = B.replicate 20000 7
+            st =
+                CP.initialize
+                    (throwCryptoError $ CP.key key)
+                    (throwCryptoError $ CP.nonce12 nonce12)
+            (c, end) = CP.encrypt plaintext (CP.finalizeAAD (CP.appendAAD long st))
+            whole = B.append c (B.convert (CP.finalize end))
+        throwCryptoError (One.encrypt ctx nonce12 long plaintext 16) `shouldBe` whole
+        One.decrypt ctx nonce12 long whole 16 `shouldBe` Just plaintext
     it "refuses a flipped bit in the ciphertext" $
         One.decrypt ctx nonce12 aad (flipHead sealed) 16
             `shouldBe` (Nothing :: Maybe B.ByteString)

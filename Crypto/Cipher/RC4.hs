@@ -31,6 +31,7 @@ import Data.Word
 import Foreign.Ptr
 
 import Crypto.Internal.Compat
+import Crypto.Internal.ForeignCall (pickCall)
 import Crypto.Internal.Imports
 
 -- | The encryption state for RC4
@@ -54,6 +55,18 @@ foreign import ccall unsafe "crypton_rc4.h crypton_rc4_init"
         -> IO ()
 
 foreign import ccall unsafe "crypton_rc4.h crypton_rc4_combine"
+    c_rc4_combine_unsafe
+        :: Ptr State
+        -- ^ Pointer to the permutation
+        -> Ptr Word8
+        -- ^ Pointer to the clear text
+        -> Word32
+        -- ^ Length of the clear text
+        -> Ptr Word8
+        -- ^ Output buffer
+        -> IO ()
+
+foreign import ccall "crypton_rc4.h crypton_rc4_combine"
     c_rc4_combine
         :: Ptr State
         -- ^ Pointer to the permutation
@@ -105,7 +118,10 @@ combine (State prevSt) clearText = unsafeDoIO $
                 -- in pieces the C's uint32_t length can hold; the state it
                 -- keeps means it can simply be called again
                 B.inCLengths len $ \off n ->
-                    c_rc4_combine
+                    pickCall
+                        n
+                        c_rc4_combine_unsafe
+                        c_rc4_combine
                         (castPtr stPtr)
                         (clearPtr `plusPtr` off)
                         (fromIntegral n)

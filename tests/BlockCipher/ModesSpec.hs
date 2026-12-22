@@ -2,8 +2,10 @@
 
 module BlockCipher.ModesSpec (spec) where
 
+import Crypto.Cipher.Blowfish (Blowfish)
 import Crypto.Cipher.Camellia (Camellia128)
 import Crypto.Cipher.DES (DES)
+import Crypto.Cipher.TripleDES (DES_EDE3)
 import Crypto.Cipher.Types
 import Crypto.Error (throwCryptoError)
 import Data.Bits (xor)
@@ -87,6 +89,15 @@ modeTests name c iv0 =
     disagree lib ref lens =
         [n | n <- lens, let m = B.take n message, lib m /= ref m]
 
+ecbLong :: BlockCipher c => String -> c -> Spec
+ecbLong name c =
+    it name $
+        forM_ [1040, 1056, 4160, 4176, 20000] $ \n -> do
+            let msg = B.take n (B.concat (replicate 100 (B.pack [0 .. 250])))
+                out = ecbEncrypt c msg
+            out `shouldBe` B.concat (map (ecbEncrypt c) (blocksOf (blockSize c) msg))
+            ecbDecrypt c out `shouldBe` msg
+
 spec :: Spec
 spec = do
     modeTests
@@ -97,6 +108,15 @@ spec = do
         "Camellia128"
         (throwCryptoError (cipherInit camKey) :: Camellia128)
         (B.replicate 16 0x42)
+    -- A long input takes the safe foreign call and a short one the unsafe
+    -- one; where it changes depends on the cipher.
+    describe "ECB, long inputs equal their blocks" $ do
+        ecbLong "DES" (throwCryptoError (cipherInit desKey) :: DES)
+        ecbLong
+            "DES_EDE3"
+            (throwCryptoError (cipherInit (B.pack [1 .. 24])) :: DES_EDE3)
+        ecbLong "Camellia128" (throwCryptoError (cipherInit camKey) :: Camellia128)
+        ecbLong "Blowfish" (throwCryptoError (cipherInit camKey) :: Blowfish)
   where
     desKey = "\x01\x23\x45\x67\x89\xab\xcd\xef" :: ByteString
     camKey =

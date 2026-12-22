@@ -41,6 +41,12 @@ spec = do
     it "ignores key bytes past 256" $
         snd (RC4.generate (RC4.initialize (long 0)) 64)
             `shouldBe` (snd (RC4.generate (RC4.initialize (long 1)) 64) :: ByteString)
+    -- the longer one takes the safe foreign call
+    it "gives one stream however long the calls are" $ do
+        let st = RC4.initialize ("key" :: ByteString)
+            (st', a) = RC4.generate st 16640
+            whole = snd (RC4.generate st 16700) :: ByteString
+        a `B.append` snd (RC4.generate st' 60) `shouldBe` whole
   where
     long b = B.replicate 256 7 `B.append` B.replicate 100 b
     toKatTest i (key, plainText, cipherText) =

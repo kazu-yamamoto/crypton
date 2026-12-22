@@ -61,6 +61,19 @@ spec = do
         roundTrip "ML-DSA-44" (Proxy :: Proxy MLDSA44)
         roundTrip "ML-DSA-65" (Proxy :: Proxy MLDSA65)
         roundTrip "ML-DSA-87" (Proxy :: Proxy MLDSA87)
+    describe "a message long enough for the safe call" $ do
+        longMessage "ML-DSA-44" (Proxy :: Proxy MLDSA44)
+        longMessage "ML-DSA-65" (Proxy :: Proxy MLDSA65)
+        longMessage "ML-DSA-87" (Proxy :: Proxy MLDSA87)
+
+longMessage :: forall p. MLDSA p => String -> Proxy p -> Spec
+longMessage name p = it name $ do
+    let (vk, sk) = throwCryptoError (keyPairFromSeed p (BS.replicate 32 9))
+        msg = BS.replicate 20000 3
+        sig = signDeterministic sk emptyContext msg
+    verify vk emptyContext msg sig `shouldBe` True
+    verify vk emptyContext (BS.snoc (BS.init msg) 4) sig `shouldBe` False
+    verifyExternalMu vk (messageRepresentative vk emptyContext msg) sig `shouldBe` True
 
 keyGenCase :: KeyGenVector -> Spec
 keyGenCase v =
