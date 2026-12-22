@@ -15,10 +15,11 @@
 -- fresh secret and returns it along with a t'Ciphertext' that only the holder
 -- of the matching t'DecapsulationKey' can turn back into that secret.
 --
--- > (ek, dk)  <- generateKeyPair MLKEM768        -- the receiver
--- > (ct, ss)  <- encapsulate ek                  -- the sender
--- > let ss'   =  decapsulate dk ct               -- the receiver, again
--- > ss == ss'
+-- > let p = Proxy :: Proxy MLKEM768
+-- > (ek, dk) <- generateKeyPair p                             -- the receiver
+-- > (ct, ss) <- throwCryptoErrorIO =<< encapsulate p ek       -- the sender
+-- > ss'      <- throwCryptoErrorIO (decapsulate p dk ct)      -- the receiver, again
+-- > print (ss == ss')
 --
 -- What 'generateKeyPair' and 'encapsulate' draw their randomness from is
 -- the 'Crypto.Random.MonadRandom' instance in use.  Its documentation says
@@ -237,7 +238,7 @@ mlkemGenerateKeyPair p = do
 -- cannot be recovered from a pair afterwards.  An application that has to
 -- write the key out in a form that keeps the seed has to generate it here:
 --
--- > (ek, dk, seed) <- generateKeyPairAndSeed MLKEM768
+-- > (ek, dk, seed) <- generateKeyPairAndSeed (Proxy :: Proxy MLKEM768)
 --
 -- The seed is as secret as the decapsulation key: 'keyPairFromSeed' turns
 -- it back into the same pair.
