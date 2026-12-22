@@ -11,6 +11,7 @@ import Crypto.Error
 import Crypto.Hash
 import qualified Crypto.PubKey.ECC.ECDSA as ECC
 import qualified Crypto.PubKey.ECC.Generate as ECC
+import qualified Crypto.PubKey.ECC.Prim as Prim
 import qualified Crypto.PubKey.ECC.Types as ECC
 import qualified Crypto.PubKey.ECDSA as ECDSA
 import qualified Data.ByteString as B
@@ -173,6 +174,22 @@ spec = do
             rec 0 1 0 `shouldBe` Nothing
             rec 0 n 1 `shouldBe` Nothing
             rec 1 (p - n) 1 `shouldBe` Nothing
+        -- a point off the subgroup is no signature's, and the key it gave was
+        -- off the subgroup too
+        it "gives no key outside the subgroup" $
+            [ (name, r)
+            | name <- [ECC.SEC_p112r2, ECC.SEC_p128r2, ECC.SEC_t131r1]
+            , let curve = ECC.getCurveByName name
+            , r <- [1 .. 40]
+            , Just key <-
+                [ ECC.recoverDigest
+                    curve
+                    (ECC.ExtendedSignature 0 False (ECC.Signature r 5))
+                    (hashWith SHA256 (B.pack [1]))
+                ]
+            , not (Prim.isPointInSubgroup curve (ECC.public_q key))
+            ]
+                `shouldBe` []
         modifyMaxSuccess (const 100) $ testRecover ECC.SEC_p128r1
         modifyMaxSuccess (const 100) $ testRecover ECC.SEC_p128r2
         modifyMaxSuccess (const 100) $ testRecover ECC.SEC_p256k1

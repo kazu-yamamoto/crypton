@@ -253,6 +253,8 @@ recoverDigest curve (ExtendedSignature i p (Signature r s)) digest = do
     let z = dsaTruncHashDigest digest n
     w <- inverse r n
     c <- pointCompose curve i r p
+    -- 4.1.6 step 1.4: every signature's point is a multiple of g
+    guard (isPointInSubgroup curve c)
     let q = pointAddTwoMuls curve (s * w) c (negate $ z * w) g
     guard (not (isPointAtInfinity q))
     pure $ PublicKey curve q

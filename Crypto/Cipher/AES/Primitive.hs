@@ -497,18 +497,20 @@ doXTS fs fl (key1, key2) iv spoint input
 -- | initialize a gcm context
 {-# NOINLINE gcmInit #-}
 gcmInit :: ByteArrayAccess iv => AES -> iv -> AESGCM
-gcmInit ctx iv = unsafeDoIO $ do
-    sm <- B.alloc sizeGCM $ \gcmStPtr ->
-        withKeyAndIV ctx iv $ \k v ->
-            pickCall
-                (B.length iv)
-                c_aes_gcm_init_unsafe
-                c_aes_gcm_init
-                (castPtr gcmStPtr)
-                k
-                v
-                (fromIntegral $ B.length iv)
-    return $ AESGCM sm
+gcmInit ctx iv
+    | B.overCLength (B.length iv) = error tooLongMessage
+    | otherwise = unsafeDoIO $ do
+        sm <- B.alloc sizeGCM $ \gcmStPtr ->
+            withKeyAndIV ctx iv $ \k v ->
+                pickCall
+                    (B.length iv)
+                    c_aes_gcm_init_unsafe
+                    c_aes_gcm_init
+                    (castPtr gcmStPtr)
+                    k
+                    v
+                    (fromIntegral $ B.length iv)
+        return $ AESGCM sm
 
 -- | The part of a GCM state the key alone determines: H, which is the key
 -- applied to a block of zeroes, and the table of its multiples.  That is 256

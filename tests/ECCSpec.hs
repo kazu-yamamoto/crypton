@@ -676,6 +676,11 @@ doWeakPointECDHTest i vector =
             cryptoError (ECC.ecdh prx (ECC.keypairGetPrivate keyPair) public)
                 `shouldBe` vpError vector
 
+isScalar :: ECC.EllipticCurveBasepointArith curve => Maybe curve -> Bool
+isScalar prx = case ECC.scalarFromInteger prx (-1) of
+    CryptoPassed _ -> True
+    CryptoFailed _ -> False
+
 spec :: Spec
 spec = do
     describe "decodePoint" $ do
@@ -694,6 +699,10 @@ spec = do
     describe "ECDH weak points" $
         sequence_ $
             zipWith doWeakPointECDHTest [katZero ..] vectorsWeakPoint
+    it "scalarFromInteger refuses a negative number" $ do
+        isScalar (Just ECC.Curve_P256R1) `shouldBe` False
+        isScalar (Just ECC.Curve_P384R1) `shouldBe` False
+        isScalar (Just ECC.Curve_P521R1) `shouldBe` False
     describe "property" $ do
         prop "decodePoint.encodePoint==id" $ \testDRG (Curve curve) ->
             let prx = Just curve -- using Maybe as Proxy

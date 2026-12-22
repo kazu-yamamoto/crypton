@@ -56,6 +56,8 @@ spec = do
         -- the C indexes 32 * r words with int, which went negative
         it "rejects r of 2^26 or more" $
             run' (Scrypt.Parameters 2 (2 ^ (26 :: Int)) 1 32) `shouldBe` refused
+        it "rejects an output length that is negative" $
+            run' (Scrypt.Parameters 16 1 1 (-1)) `shouldBe` refused
         it "rejects 128 * r * n that does not fit in an Int" $
             run' (Scrypt.Parameters (2 ^ (57 :: Int)) 1 1 32) `shouldBe` refused
   where

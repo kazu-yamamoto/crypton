@@ -61,8 +61,14 @@ void crypton_xsalsa_derive(crypton_salsa_context *ctx,
 
      Except iv has been shifted by 64 bits so there are now only 128 bits ahead.
   */
-  ctx->st.d[ 8] += load_le32(iv + 0);
-  ctx->st.d[ 9] += load_le32(iv + 4);
+  ctx->st.d[ 8] = load_le32(iv + 0);
+  ctx->st.d[ 9] = load_le32(iv + 4);
+
+  /* A context that has been used has its block counter in those two words, and
+   * may hold keystream of the old key, which is not to be given out again. */
+  memset(ctx->prev, 0, sizeof(ctx->prev));
+  ctx->prev_ofs = 0;
+  ctx->prev_len = 0;
 
   /* Compute (z0, z1, . . . , z15) = doubleround ^(r/2) (x0, x1, . . . , x15) */
   crypton_salsa_block hSalsa;

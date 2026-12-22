@@ -159,6 +159,17 @@ spec = do
                 (\i (r, k, n, p, e) -> it (show (i :: Int)) $ cryptoBoxEnc r k n p e)
                 [1 ..]
                 vectorsCB
+    -- what was left of the old keystream used to come out first
+    it "derive forgets how much of the state was used" $
+        [ n
+        | n <- [0, 1, 10, 63, 64, 65, 200]
+        , let base = XSalsa.initialize 20 (B.replicate 32 1) (B.replicate 24 2)
+              used = snd (XSalsa.combine base (B.replicate n 0))
+              stream st =
+                fst (XSalsa.combine (XSalsa.derive st (B.replicate 16 3)) (B.replicate 200 0))
+        , stream used /= stream base
+        ]
+            `shouldBe` []
   where
     salsaRunSimple rounds key nonce plain expected =
         let salsa = XSalsa.initialize rounds key nonce
