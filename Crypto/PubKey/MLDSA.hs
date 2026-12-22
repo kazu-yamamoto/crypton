@@ -618,7 +618,8 @@ instance MLDSA MLDSA87 where
 
 foreign import ccall unsafe "crypton_mldsa44_keypair_internal"
     c_mldsa44_keypair :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> IO CInt
-foreign import ccall unsafe "crypton_mldsa44_signature_internal"
+-- Signing starts over until a signature is good, so it is a safe call.
+foreign import ccall safe "crypton_mldsa44_signature_internal"
     c_mldsa44_sign
         :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
         -> Ptr Word8 -> Ptr Word8 -> CInt -> IO CInt
@@ -631,7 +632,7 @@ foreign import ccall unsafe "crypton_mldsa44_pk_from_sk"
 
 foreign import ccall unsafe "crypton_mldsa65_keypair_internal"
     c_mldsa65_keypair :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> IO CInt
-foreign import ccall unsafe "crypton_mldsa65_signature_internal"
+foreign import ccall safe "crypton_mldsa65_signature_internal"
     c_mldsa65_sign
         :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
         -> Ptr Word8 -> Ptr Word8 -> CInt -> IO CInt
@@ -644,7 +645,7 @@ foreign import ccall unsafe "crypton_mldsa65_pk_from_sk"
 
 foreign import ccall unsafe "crypton_mldsa87_keypair_internal"
     c_mldsa87_keypair :: Ptr Word8 -> Ptr Word8 -> Ptr Word8 -> IO CInt
-foreign import ccall unsafe "crypton_mldsa87_signature_internal"
+foreign import ccall safe "crypton_mldsa87_signature_internal"
     c_mldsa87_sign
         :: Ptr Word8 -> Ptr Word8 -> CSize -> Ptr Word8 -> CSize
         -> Ptr Word8 -> Ptr Word8 -> CInt -> IO CInt
