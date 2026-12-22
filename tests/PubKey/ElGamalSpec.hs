@@ -9,6 +9,7 @@ import qualified Crypto.PubKey.ElGamal as ElGamal
 import Crypto.Random (drgNewTest, withDRG)
 
 import Imports
+import System.Timeout (timeout)
 
 -- | The 1024-bit MODP group of RFC 2409 section 6.2, whose generator is 2.
 p :: Integer
@@ -85,6 +86,15 @@ signatureTests = describe "signature" $ do
         case ElGamal.signWith k params priv SHA256 msg of
             Nothing -> expectationFailure "expected a signature"
             Just sig -> ElGamal.verify params pub SHA256 msg sig `shouldBe` True
+    it "refuses to sign with a modulus no k is good for" $
+        mapM_
+            ( \(q, g) ->
+                timeout
+                    5000000
+                    (ElGamal.sign (DH.Params q g 2) (DH.PrivateNumber 1) SHA256 msg)
+                    `shouldThrow` (== CryptoError_ParameterInvalid)
+            )
+            [(2, 1), (3, 2)]
     it "refuses a k of zero" $
         ElGamal.signWith 0 params priv SHA256 msg `shouldBe` Nothing
     it "refuses a negative k" $

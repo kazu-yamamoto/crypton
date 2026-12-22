@@ -388,6 +388,8 @@ primeOrderTwoTests =
         mapM_ check primeOrderTwoPoints
   where
     check (name, two) = describe (show name) $ do
+        it "negates the point of order two to itself" $
+            ECC.pointNegate c two `shouldBe` two
         it "answers for the point of order two" $ do
             ECC.isPointValid c two `shouldBe` True
             ECC.pointMul c 1 two `shouldBe` two
