@@ -542,6 +542,7 @@ ecScalarFromInteger
      . Simple.Curve curve
     => Integer -> CryptoFailable (Simple.Scalar curve)
 ecScalarFromInteger s
+    | s < 0 = CryptoFailed CryptoError_SecretKeySizeInvalid
     | numBits s > nb = CryptoFailed CryptoError_SecretKeySizeInvalid
     | otherwise = CryptoPassed (Simple.Scalar s)
   where

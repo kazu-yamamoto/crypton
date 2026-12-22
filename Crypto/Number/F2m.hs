@@ -247,7 +247,9 @@ sqrtF2m
     -> Integer
     -- ^ a
     -> Integer
-sqrtF2m fx a = go (log2 fx - 1) a
+sqrtF2m fx a
+    | fx < 2 = error "sqrtF2m: the modulus must have a degree of one at least"
+    | otherwise = go (log2 fx - 1) a
   where
     go 0 x = x
     go n x = go (n - 1) (squareF2m fx x)

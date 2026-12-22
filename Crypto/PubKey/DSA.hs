@@ -62,6 +62,7 @@ module Crypto.PubKey.DSA (
 import Crypto.Debug (DebugShow (..))
 import Data.Data
 
+import Crypto.Error
 import Crypto.Hash
 import Crypto.Internal.ByteArray (ByteArrayAccess, ScrubbedBytes)
 import qualified Crypto.Internal.ByteArray as B
@@ -276,9 +277,12 @@ nonceWith
     -> ScrubbedBytes
     -> (Integer -> Maybe a)
     -> a
-nonceWith alg pk = rfc6979Nonce alg q (private_x pk)
+nonceWith alg pk
+    -- no nonce would ever do, and the search for one would not end
+    | q < 2 || g `mod` p == 0 = throwCryptoError (CryptoFailed CryptoError_ParameterInvalid)
+    | otherwise = rfc6979Nonce alg q (private_x pk)
   where
-    (Params _ _ q) = private_params pk
+    (Params p g q) = private_params pk
 
 -- | Sign a digest with the nonce of RFC 6979 rather than a random one.
 signDigestDeterministic
