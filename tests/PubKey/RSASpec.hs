@@ -11,7 +11,7 @@ import Control.Concurrent (forkIO)
 import Control.Concurrent.MVar
 import Control.Exception (evaluate)
 import Crypto.Hash
-import Crypto.Number.ModArithmetic (inverse)
+import Crypto.Number.ModArithmetic (CoprimesAssertionError (..), inverse)
 import Crypto.Number.Serialize (i2osp, i2ospOf_, os2ip)
 import qualified Crypto.PubKey.RSA as RSA
 import qualified Crypto.PubKey.RSA.Blinded as RSA
@@ -596,6 +596,19 @@ blindedKeyTests = describe "BlindedKey" $ do
         results <- mapM takeMVar dones
         results `shouldBe` replicate 8 True
 
+    -- Making a pair for a modulus with small factors throws, and the exception
+    -- used to stay in the table the Safer functions share.
+    it "leaves other keys usable after one that cannot be blinded" $ do
+        let smooth = product [2, 3, 5, 7, 11, 13] * 2 ^ (2000 :: Int)
+            broken = key{RSA.private_pub = pub{RSA.public_n = smooth}}
+            dg = hashWith SHA256 ("after" :: ByteString)
+            signs = do
+                got <- RSA.signSaferDigest key dg
+                got `shouldBe` RSA.signDigest Nothing key dg
+        signs
+        (RSA.signSaferDigest broken dg >>= evaluate . either (const 0) B.length)
+            `shouldThrow` \CoprimesAssertionError -> True
+        signs
     -- More keys than the Safer functions remember, interleaved, so that the
     -- table both hits and evicts.
     it "keeps the Safer functions right across more keys than it remembers" $ do
