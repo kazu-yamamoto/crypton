@@ -36,9 +36,10 @@ class DRG gen where
     -- | Generate N bytes of randomness from a DRG
     randomBytesGenerate :: ByteArray byteArray => Int -> gen -> (byteArray, gen)
 
--- | Through the generator of 'Crypto.Random.SysDRG': a ChaCha20 generator
--- per operating system thread, reseeded from the system.  Where that
--- cannot be seeded -- a system with no @getrandom(2)@ or @getentropy(3)@,
+-- | Through 'Crypto.Random.SysDRG': by default each draw is made with fresh
+-- system entropy and nothing is kept between draws, and a faster ChaCha20
+-- generator per operating system thread can be chosen there.  Where neither
+-- can be seeded -- a system with no @getrandom(2)@ or @getentropy(3)@,
 -- which includes Windows for now -- this is the system entropy source
 -- directly, as it was before the generator existed.
 instance MonadRandom IO where
