@@ -6,6 +6,8 @@
 
 module PubKey.ECDSASpec (spec) where
 
+import Control.Exception (evaluate)
+import Crypto.Error (CryptoError (..))
 import Crypto.Hash
 import Crypto.Number.Serialize
 import Crypto.PubKey.ECC.ECDSA (
@@ -13,6 +15,7 @@ import Crypto.PubKey.ECC.ECDSA (
     PublicKey (..),
     Signature (..),
     deterministicNonce,
+    sign,
     signWith,
     verify,
  )
@@ -21,6 +24,7 @@ import Crypto.PubKey.ECC.Types
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as B
 import Data.Maybe (isJust)
+import System.Timeout (timeout)
 import Test.Hspec
 import Text.Printf
 import Utils (assertBool, assertFailure)
@@ -1662,9 +1666,30 @@ nonInvertibleTests =
                     }
     tinyKey = PrivateKey tinyCurve 5
 
+-- | No nonce ever does on these, and signing went on for ever.
+unusableCurveTests :: Spec
+unusableCurveTests =
+    describe "unusable curves" $ do
+        it "refuses to sign with an order of one" $ refuses cc{ecc_n = 1}
+        it "refuses to sign with an order of two" $ refuses cc{ecc_n = 2}
+        it "refuses to sign with the base point at infinity" $
+            refuses cc{ecc_g = PointO}
+  where
+    (p, cc) = case getCurveByName SEC_p192r1 of
+        CurveFP (CurvePrime q common) -> (q, common)
+        CurveF2m _ -> error "SEC_p192r1 is a prime curve"
+    refuses common = do
+        let pk = PrivateKey (CurveFP (CurvePrime p common)) 1
+            msg = "message" :: ByteString
+        (timeout 5000000 (sign pk SHA256 msg >>= evaluate . sign_r))
+            `shouldThrow` (== CryptoError_ParameterInvalid)
+        (timeout 5000000 (evaluate (deterministicNonce SHA256 pk (hashWith SHA256 msg) (\k -> signWith k pk SHA256 msg))))
+            `shouldThrow` (== CryptoError_ParameterInvalid)
+
 spec :: Spec
 spec = do
     nonInvertibleTests
+    unusableCurveTests
     describe "GEC 2" $ sequence_ $ testEntry . normalize <$> gec2Entries
     describe "RFC 6979" $
         sequence_ $

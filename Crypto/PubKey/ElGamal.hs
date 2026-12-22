@@ -269,14 +269,17 @@ sign params priv hashAlg msg = signDigest params priv (hashWith hashAlg msg)
 signDigest
     :: (HashAlgorithm hash, MonadRandom m)
     => Params -> PrivateNumber -> Digest hash -> m Signature
-signDigest params@(Params p _ _) priv digest = do
-    k <- generateMax (p - 1)
-    -- and a blinder for the inversion of k, which is the one step here that
-    -- the extended Euclidean algorithm has to do
-    b <- generateMax (p - 1)
-    case signWithBlinder b k params priv digest of
-        Nothing -> signDigest params priv digest
-        Just sig -> return sig
+signDigest params@(Params p _ _) priv digest
+    -- there may be no k that will do, and the search for one would not end
+    | p < 5 = throwCryptoError (CryptoFailed CryptoError_ParameterInvalid)
+    | otherwise = do
+        k <- generateMax (p - 1)
+        -- and a blinder for the inversion of k, which is the one step here
+        -- that the extended Euclidean algorithm has to do
+        b <- generateMax (p - 1)
+        case signWithBlinder b k params priv digest of
+            Nothing -> signDigest params priv digest
+            Just sig -> return sig
 
 -- | verify a signature
 verify
