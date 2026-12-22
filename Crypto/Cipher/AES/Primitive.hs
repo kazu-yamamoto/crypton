@@ -473,7 +473,7 @@ doXTS fs fl (key1, key2) iv spoint input
                 ++ (show len)
     | otherwise = B.allocAndFreeze len $ \o -> withKey2AndIV key1 key2 iv $ \k1 k2 v -> withByteArray input $ \i ->
         pickCall
-            len
+            work
             fs
             fl
             (castPtr o)
@@ -486,6 +486,9 @@ doXTS fs fl (key1, key2) iv spoint input
   where
     (nbBlocks, r) = len `quotRem` 16
     len = B.length input
+    -- The C steps the tweak spoint times, so that is work as well.  Capped
+    -- before the conversion: a Word32 can be negative as a 32-bit Int.
+    work = len + fromIntegral (min spoint (fromIntegral shortMessage + 1))
 
 ------------------------------------------------------------------------
 -- GCM

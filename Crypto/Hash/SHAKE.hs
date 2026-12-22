@@ -138,5 +138,12 @@ foreign import ccall unsafe "crypton_sha3_finalize_shake"
 foreign import ccall unsafe "crypton_sha3_finalize_cshake"
     c_sha3_finalize_cshake :: Ptr (Context a) -> IO ()
 
+-- The output may be of any length, so it is chosen by size like an update.
+c_sha3_output :: Ptr (Context a) -> Ptr (Digest a) -> Word32 -> IO ()
+c_sha3_output = updateBySize c_sha3_output_unsafe c_sha3_output_safe
+
 foreign import ccall unsafe "crypton_sha3_output"
-    c_sha3_output :: Ptr (Context a) -> Ptr (Digest a) -> Word32 -> IO ()
+    c_sha3_output_unsafe :: Ptr (Context a) -> Ptr (Digest a) -> Word32 -> IO ()
+
+foreign import ccall "crypton_sha3_output"
+    c_sha3_output_safe :: Ptr (Context a) -> Ptr (Digest a) -> Word32 -> IO ()
