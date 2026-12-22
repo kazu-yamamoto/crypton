@@ -8,6 +8,7 @@ import qualified Crypto.Cipher.AES as AES
 import Crypto.Cipher.Types
 import Crypto.Error
 import Crypto.Hash (Digest, SHA256, hash)
+import Crypto.Number.Serialize (i2ospOf_)
 import qualified Data.ByteArray as BA
 import qualified Data.ByteArray.Encoding as BAE
 import qualified Data.ByteString as B
@@ -581,6 +582,31 @@ headerPieceTests =
         | B.null bs = []
         | otherwise = let (h, t) = B.splitAt n bs in h : pieces n t
 
+-- The counter is the whole 128-bit block, so it has to carry past 32 and 64
+-- bits and wrap at 128.  AES-NI used to stop at 64.
+ctrCarryTests :: Spec
+ctrCarryTests =
+    describe "CTR counter carry" $ do
+        ctrCarry
+            "AES128"
+            (throwCryptoError (cipherInit (B.replicate 16 1)) :: AES.AES128)
+        ctrCarry
+            "AES192"
+            (throwCryptoError (cipherInit (B.replicate 24 1)) :: AES.AES192)
+        ctrCarry
+            "AES256"
+            (throwCryptoError (cipherInit (B.replicate 32 1)) :: AES.AES256)
+
+ctrCarry :: BlockCipher cipher => String -> cipher -> Spec
+ctrCarry name ctx =
+    it name $
+        forM_ [32, 64, 128 :: Int] $ \bits -> forM_ [1 .. 20] $ \left -> do
+            let start = (5 * 2 ^ bits - left) `mod` 2 ^ (128 :: Int) :: Integer
+                block i = i2ospOf_ 16 ((start + i) `mod` 2 ^ (128 :: Int)) :: ByteString
+                stream = ecbEncrypt ctx (B.concat (map block [0 .. 39]))
+                iv = fromJust (makeIV (block 0))
+            ctrCombine ctx iv (B.replicate 630 0) `shouldBe` B.take 630 stream
+
 -- Starting at block n has to give what a run from block 0 gives there.  The
 -- larger offsets take the safe foreign call.
 xtsOffsetTests :: Spec
@@ -615,3 +641,4 @@ spec = do
     oneShotTests
     xtsOffsetTests
     headerPieceTests
+    ctrCarryTests
