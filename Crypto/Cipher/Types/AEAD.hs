@@ -35,14 +35,23 @@ data AEAD cipher = forall st. AEAD
     }
 
 -- | Adding associated\/additional data to the AEAD context.
+--
+-- It has to come before the message.  It may be given in pieces of any
+-- length, which count as one string, except with CCM, which takes it in a
+-- single call.
 aeadAppendHeader :: ByteArrayAccess aad => AEAD cipher -> aad -> AEAD cipher
 aeadAppendHeader (AEAD impl st) aad = AEAD impl $ aeadImplAppendHeader impl st aad
 
 -- | Encrypting plaintext  and update the AEAD context.
+--
+-- With the AES modes a message given in pieces has to be cut at multiples of
+-- 16 bytes, or the result is not the one of the whole message.  CCM takes the
+-- message in a single call.
 aeadEncrypt :: ByteArray ba => AEAD cipher -> ba -> (ba, AEAD cipher)
 aeadEncrypt (AEAD impl st) ba = second (AEAD impl) $ aeadImplEncrypt impl st ba
 
--- | Decrypting ciphertext and update the AEAD context.
+-- | Decrypting ciphertext and update the AEAD context.  Pieces are as for
+-- 'aeadEncrypt'.
 aeadDecrypt :: ByteArray ba => AEAD cipher -> ba -> (ba, AEAD cipher)
 aeadDecrypt (AEAD impl st) ba = second (AEAD impl) $ aeadImplDecrypt impl st ba
 
