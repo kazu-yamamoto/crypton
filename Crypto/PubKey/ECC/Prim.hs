@@ -285,7 +285,7 @@ pointMul c n p
             | isPointValid c p ->
                 answer slow $
                     curveMul
-                        (Prime pr (ecc_a cc) (ecc_b cc))
+                        (Prime pr (ecc_a cc `mod` pr) (ecc_b cc `mod` pr))
                         (ecc_n cc)
                         n
                         px
@@ -565,7 +565,7 @@ isPointValid (CurveF2m (CurveBinary fx cc)) (Point x y) =
     b = ecc_b cc
     add = addF2m
     mul = mulF2m fx
-    isValid e = modF2m fx e == e
+    isValid e = e >= 0 && modF2m fx e == e
 
 -- | Check that a point is in the subgroup the base point generates, which is
 -- the further check 'isPointValid' does not make.  A point that is on the

@@ -29,7 +29,10 @@ os2ip bs = unsafeDoIO $ B.withByteArray bs (\p -> Internal.os2ip p (B.length bs)
 -- The first byte is LSB (least significant byte); the last byte is the MSB (most significant byte)
 i2osp :: B.ByteArray ba => Integer -> ba
 i2osp 0 = B.allocAndFreeze 1 (\p -> Internal.i2osp 0 p 1 >> return ())
-i2osp m = B.allocAndFreeze sz (\p -> Internal.i2osp m p sz >> return ())
+i2osp m
+    -- the buffer would be handed back as it was found
+    | m < 0 = error "i2osp: negative integer"
+    | otherwise = B.allocAndFreeze sz (\p -> Internal.i2osp m p sz >> return ())
   where
     !sz = numBytes m
 

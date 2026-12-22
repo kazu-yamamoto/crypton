@@ -107,6 +107,24 @@ validPointEdgeCases =
 
 spec :: Spec
 spec = do
+    -- a scalar can be the order itself, and the point infinity
+    it "pointsMulVarTime agrees with two multiplications at the edges" $
+        let scalar = throwCryptoError . P256.scalarFromInteger
+            g = P256.pointBase
+            g2 = P256.pointAdd g g
+            inf = P256.pointFromIntegers (0, 0)
+            edges = [0, 1, 2, curveN - 1, curveN]
+            slow a b p =
+                P256.pointAdd
+                    (P256.toPoint (scalar (a `mod` curveN)))
+                    (P256.pointMul (scalar (b `mod` curveN)) p)
+         in [ (a, b, name)
+            | a <- edges
+            , b <- edges
+            , (name, p) <- [("G" :: String, g), ("2G", g2), ("infinity", inf)]
+            , P256.pointsMulVarTime (scalar a) (scalar b) p /= slow a b p
+            ]
+                `shouldBe` []
     describe "scalar" $ do
         prop "marshalling" $ \(QAInteger r) ->
             let rBytes = i2ospScalar r
