@@ -1,5 +1,25 @@
 # CHANGELOG for crypton
 
+## 2.2.10
+
+**Security fixes, backported from 2.3.5; please upgrade.**  Two results
+change, because they were wrong: the AES-GCM and AES-OCB tag of a header
+appended in pieces that are not multiples of 16 bytes (#420), and AES-CTR on
+x86 after the low 64 bits of the counter wrap (#421).
+
+* fix(argon2): wait for the running threads when one cannot be started
+  [#422](https://github.com/kazu-yamamoto/crypton/pull/422)
+* fix(aes): carry the AES-NI CTR counter past 64 bits
+  [#421](https://github.com/kazu-yamamoto/crypton/pull/421)
+* fix(aes): do not pad each piece of a GCM or OCB header
+  [#420](https://github.com/kazu-yamamoto/crypton/pull/420)
+* fix(eddsa): derive the public key when signing
+  [#419](https://github.com/kazu-yamamoto/crypton/pull/419)
+* fix(rsa): keep failures and thunks out of the shared tables
+  [#418](https://github.com/kazu-yamamoto/crypton/pull/418)
+* fix(ed25519): hash messages of 4 GiB and more in full
+  [#417](https://github.com/kazu-yamamoto/crypton/pull/417)
+
 ## 2.2.9
 
 Backported from 2.3.4.
