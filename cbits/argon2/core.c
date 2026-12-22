@@ -347,6 +347,7 @@ static void *fill_segment_thr(void *thread_data)
 /* Multi-threaded version for p > 1 case */
 static int fill_memory_blocks_mt(argon2_instance_t *instance) {
     uint32_t r, s;
+    uint32_t created = 0, joined = 0; /* of the current slice */
     argon2_thread_handle_t *thread = NULL;
     argon2_thread_data *thr_data = NULL;
     int rc = ARGON2_OK;
@@ -368,13 +369,15 @@ static int fill_memory_blocks_mt(argon2_instance_t *instance) {
         for (s = 0; s < ARGON2_SYNC_POINTS; ++s) {
             uint32_t l;
 
+            created = joined = 0;
+
             /* 2. Calling threads */
             for (l = 0; l < instance->lanes; ++l) {
                 argon2_position_t position;
 
                 /* 2.1 Join a thread if limit is exceeded */
                 if (l >= instance->threads) {
-                    if (argon2_thread_join(thread[l - instance->threads])) {
+                    if (argon2_thread_join(thread[joined++])) {
                         rc = ARGON2_THREAD_FAIL;
                         goto fail;
                     }
@@ -394,15 +397,15 @@ static int fill_memory_blocks_mt(argon2_instance_t *instance) {
                     rc = ARGON2_THREAD_FAIL;
                     goto fail;
                 }
+                ++created;
 
                 /* fill_segment(instance, position); */
                 /*Non-thread equivalent of the lines above */
             }
 
             /* 3. Joining remaining threads */
-            for (l = instance->lanes - instance->threads; l < instance->lanes;
-                 ++l) {
-                if (argon2_thread_join(thread[l])) {
+            while (joined < created) {
+                if (argon2_thread_join(thread[joined++])) {
                     rc = ARGON2_THREAD_FAIL;
                     goto fail;
                 }
@@ -415,6 +418,10 @@ static int fill_memory_blocks_mt(argon2_instance_t *instance) {
     }
 
 fail:
+    /* the threads still running use thr_data, and the caller's instance */
+    while (joined < created) {
+        argon2_thread_join(thread[joined++]);
+    }
     if (thread != NULL) {
         free(thread);
     }

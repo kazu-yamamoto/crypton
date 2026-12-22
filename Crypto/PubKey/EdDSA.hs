@@ -213,7 +213,11 @@ secretScalar prx alg priv = fst (scheduleSecret prx alg priv)
 
 -- EdDSA signature generation & verification
 
--- | Sign a message using the key pair
+-- | Sign a message using the key pair.
+--
+-- The public key parameter is ignored and derived from the secret key
+-- instead, here and in 'signCtx' and 'signPh': signatures of one message
+-- under two public keys would give the secret key away.
 sign
     :: ( EllipticCurveEdDSA curve
        , HashAlgorithm hash
@@ -314,9 +318,10 @@ signPhCtx
     -> PublicKey curve hash
     -> msg
     -> Signature curve hash
-signPhCtx prx ph ctx priv pub msg =
+signPhCtx prx ph ctx priv _pub msg =
     let alg = undefined :: hash
         (s, prefix) = scheduleSecret prx alg priv
+        pub = pointPublic prx (pointBaseSmul prx s) :: PublicKey curve hash
         digR = hashWithDom prx alg ph ctx (bytes prefix) msg
         r = decodeScalarNoErr prx digR
         pR = pointBaseSmul prx r

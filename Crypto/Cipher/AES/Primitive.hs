@@ -174,7 +174,7 @@ sizeGCMKey :: Int
 sizeGCMKey = 832
 
 sizeOCB :: Int
-sizeOCB = 176
+sizeOCB = 208
 
 sizeCCM :: Int
 sizeCCM = 84

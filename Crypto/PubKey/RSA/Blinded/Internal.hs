@@ -21,6 +21,7 @@ module Crypto.PubKey.RSA.Blinded.Internal (
     dpWithPair,
 ) where
 
+import Control.Exception (evaluate)
 import Data.IORef
 import System.IO.Unsafe (unsafePerformIO)
 
@@ -116,15 +117,28 @@ dpBlinded bk c = do
 -- whether a new pair is due is known only in here.
 withBlindingFor :: PrivateKey -> Draw -> ((Integer, Integer) -> a) -> a
 withBlindingFor pk d f = unsafePerformIO $ do
-    pair <- atomicModifyIORef' table step
+    -- the comparisons under the swap must not be the first to look at the key
+    _ <- evaluate (pub == pub)
+    found <- atomicModifyIORef' table use
+    pair <- maybe fresh return found
     return (f pair)
   where
     pub = private_pub pk
-    step ks = case break ((== pub) . private_pub . blindedPrivateKey) ks of
-        (before, bk : after) -> found bk (before ++ after)
-        _ -> found (blindedKey pk) ks
-    found bk rest = case takePair d bk of
-        (pair@(!_, !_), bk') -> (take tableSize (bk' : rest), pair)
+    others = filter ((/= pub) . private_pub . blindedPrivateKey)
+    -- the whole list, or one key used over and over leaves a thunk each time
+    keep ks = let kept = take tableSize ks in length kept `seq` kept
+    use ks = case break ((== pub) . private_pub . blindedPrivateKey) ks of
+        (before, bk@(BlindedKey _ Pair{}) : after) ->
+            let (pair, bk') = takePair d bk
+             in (keep (bk' : before ++ after), Just pair)
+        _ -> (ks, Nothing)
+    -- Making a pair throws for a modulus with small factors.  Under the swap
+    -- the exception would stay in the table and fail every key after it.
+    fresh = do
+        (pair@(!_, !_), bk'@(BlindedKey _ !_)) <-
+            evaluate (takePair d (blindedKey pk))
+        atomicModifyIORef' table $ \ks -> (keep (bk' : others ks), ())
+        return pair
 {-# NOINLINE withBlindingFor #-}
 
 -- | How many keys 'withBlindingFor' remembers.
