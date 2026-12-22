@@ -19,7 +19,8 @@
 -- 'curveGenerateKeyPair' or decoded from binary.
 --
 -- /WARNING:/ Only curve P-256 has constant-time implementation.
--- Signature operations with P-384 and P-521 may leak the private key.
+-- Signature operations with P-384 and P-521 compute with the private key and
+-- the nonce as @Integer@s, and may leak them; see "Crypto.ECC".
 --
 -- Signature verification should be safe for all curves.
 module Crypto.PubKey.ECDSA (
