@@ -1,5 +1,14 @@
 # CHANGELOG for crypton
 
+## 2.1.15
+
+The ChaCha20-Poly1305 tag changes for a header appended through
+`aeadAppendHeader` in pieces that are not multiples of 16 bytes: it was not
+the one of RFC 8439.
+
+* fix(chachapoly1305): pad the AEAD header once, not after each piece
+  [#430](https://github.com/kazu-yamamoto/crypton/pull/430)
+
 ## 2.1.14
 
 **Security fixes, backported from 2.3.5 and 2.3.6; please upgrade.**  Some
