@@ -15,6 +15,20 @@ performance, it utilizes C and assembly language to define FFI
 bindings, structuring them in a way that makes them easy to use.
 
 
+Threads and asynchronous exceptions
+-----------------------------------
+
+Because of two bugs in GHC, a pure function of crypton can silently return a
+wrong result when the evaluation of its thunk is interrupted by an
+asynchronous exception and then done again
+([GHC #27970](https://gitlab.haskell.org/ghc/ghc/-/issues/27970)), or is done
+by several threads at the same time
+([GHC #28077](https://gitlab.haskell.org/ghc/ghc/-/issues/28077)).  Neither is
+fixed in any release of GHC as of December 2026.  Until then, evaluate a
+result in one thread before sharing it with others, and do not use a value
+again after its evaluation was interrupted.  See
+[#431](https://github.com/kazu-yamamoto/crypton/issues/431).
+
 Side channels
 -------------
 

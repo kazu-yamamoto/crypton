@@ -6,6 +6,9 @@ module Crypto.Tutorial (
     -- * API design
     -- $api_design
 
+    -- * Threads and exceptions
+    -- $threads_and_exceptions
+
     -- * Hash algorithms
     -- $hash_algorithms
 
@@ -54,6 +57,25 @@ module Crypto.Tutorial (
 -- asked for.  "Crypto.Debug" is how one is printed when printing it is what
 -- was meant.  Several of those types keep their bytes in
 -- 'Data.ByteArray.ScrubbedBytes', which is wiped when it is collected.
+
+-- $threads_and_exceptions
+--
+-- Because of two bugs in GHC, a pure function of crypton can silently return
+-- a wrong result for valid input: a wrong digest, or a valid signature
+-- rejected.  It can happen when the evaluation of its thunk is
+--
+-- * interrupted by an asynchronous exception, such as the one of
+--   'System.Timeout.timeout' or 'Control.Concurrent.killThread', and the
+--   same thunk is evaluated again
+--   (<https://gitlab.haskell.org/ghc/ghc/-/issues/27970 GHC #27970>), or
+--
+-- * done by several threads at the same time
+--   (<https://gitlab.haskell.org/ghc/ghc/-/issues/28077 GHC #28077>).
+--
+-- Neither is fixed in any release of GHC as of December 2026.  Until then,
+-- evaluate a result in one thread before sharing it with others, and do not
+-- use a value again after its evaluation was interrupted.  See
+-- <https://github.com/kazu-yamamoto/crypton/issues/431 crypton #431>.
 
 -- $hash_algorithms
 --
