@@ -21,10 +21,12 @@
 -- an ML-DSA-87 one is expected.  The three are fixed by FIPS 204 and the
 -- class has no other instances.
 --
--- This is pure ML-DSA: the message goes in whole.  The pre-hash variant
--- (HashML-DSA) is a different algorithm with a different domain separator
--- and is not offered here.
+-- 'sign' and 'verify' are pure ML-DSA: the message goes in whole.  The
+-- pre-hash variant, HashML-DSA, signs a digest of the message under a
+-- different domain separator, and is 'signPreHashed' and 'verifyPreHashed'.
+-- Neither accepts the other's signatures.
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE RoleAnnotations #-}
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -81,6 +83,13 @@ module Crypto.PubKey.MLDSA (
     signExternalMuDeterministic,
     verifyExternalMu,
 
+    -- * HashML-DSA
+    PreHash,
+    signPreHashed,
+    signPreHashedWith,
+    signPreHashedDeterministic,
+    verifyPreHashed,
+
     -- * Sizes
     seedSize,
     signingRandomnessSize,
@@ -95,7 +104,21 @@ import Foreign.Ptr (Ptr, nullPtr)
 import Crypto.Debug (DebugShow (..), debugShowBytes)
 import Crypto.Hash (Digest, hash, hashFinalize, hashInit, hashUpdate, hashUpdates)
 import qualified Crypto.Hash as Hash (Context)
-import Crypto.Hash.Algorithms (SHAKE256 (..))
+import Crypto.Hash.Algorithms (
+    HashAlgorithm,
+    SHA224,
+    SHA256,
+    SHA384,
+    SHA3_224,
+    SHA3_256,
+    SHA3_384,
+    SHA3_512,
+    SHA512,
+    SHA512t_224,
+    SHA512t_256,
+    SHAKE128,
+    SHAKE256,
+ )
 import Crypto.Error
 import Crypto.Internal.ByteArray (
     ByteArrayAccess,
@@ -423,7 +446,7 @@ signWith
     => SigningKey p -> Context -> msg -> rnd -> CryptoFailable (Signature p)
 signWith sk ctx msg rnd
     | B.length rnd /= signingRandomnessSize = CryptoFailed CryptoError_SeedSizeInvalid
-    | otherwise = signInternal sk ctx msg (Just rnd)
+    | otherwise = signInternal sk (domainPrefix ctx) msg (Just rnd)
 
 -- | Sign deterministically, as FIPS 204 section 3.4 allows: the randomness
 -- is replaced by zeroes, so one key and one message always give one
@@ -437,15 +460,17 @@ signDeterministic
      . (MLDSA p, ByteArrayAccess msg)
     => SigningKey p -> Context -> msg -> Signature p
 signDeterministic sk ctx msg =
-    case signInternal sk ctx msg (Nothing :: Maybe Bytes) of
+    case signInternal sk (domainPrefix ctx) msg (Nothing :: Maybe Bytes) of
         CryptoPassed s -> s
         CryptoFailed e -> error ("Crypto.PubKey.MLDSA.signDeterministic: " ++ show e)
 
+-- The prefix is what tells pure ML-DSA from HashML-DSA: 'domainPrefix' or
+-- 'preHashPrefix'.
 signInternal
     :: forall p msg rnd
      . (MLDSA p, ByteArrayAccess msg, ByteArrayAccess rnd)
-    => SigningKey p -> Context -> msg -> Maybe rnd -> CryptoFailable (Signature p)
-signInternal sk ctx msg mrnd = unsafeDoIO $ do
+    => SigningKey p -> Bytes -> msg -> Maybe rnd -> CryptoFailable (Signature p)
+signInternal sk pre msg mrnd = unsafeDoIO $ do
     -- B.zero, not B.alloc with an empty action: alloc hands back whatever
     -- was in the memory.  That made signDeterministic sign with the last
     -- caller's bytes and produce a different signature every time, which the
@@ -476,7 +501,6 @@ signInternal sk ctx msg mrnd = unsafeDoIO $ do
             else CryptoFailed CryptoError_ParameterInvalid
   where
     p = Proxy :: Proxy p
-    pre = domainPrefix ctx
 {-# NOINLINE signInternal #-}
 
 -- | Sign a message representative, drawing the randomness.
@@ -565,10 +589,16 @@ signMu sk m mrnd = unsafeDoIO $ do
 -- The context must be the one it was signed under; anything else is a
 -- rejection, which is what the context is for.
 verify
+    :: (MLDSA p, ByteArrayAccess msg)
+    => VerificationKey p -> Context -> msg -> Signature p -> Bool
+verify vk ctx = verifyInternal vk (domainPrefix ctx)
+
+-- The prefix is as for 'signInternal'.
+verifyInternal
     :: forall p msg
      . (MLDSA p, ByteArrayAccess msg)
-    => VerificationKey p -> Context -> msg -> Signature p -> Bool
-verify vk ctx msg sig
+    => VerificationKey p -> Bytes -> msg -> Signature p -> Bool
+verifyInternal vk pre msg sig
     | B.length sig /= signatureSize p = False
     | otherwise = unsafeDoIO $
         withByteArray sig $ \psig ->
@@ -588,8 +618,85 @@ verify vk ctx msg sig
                         return (r == 0)
   where
     p = Proxy :: Proxy p
-    pre = domainPrefix ctx
-{-# NOINLINE verify #-}
+{-# NOINLINE verifyInternal #-}
+
+-- | The hash functions HashML-DSA can be used with: SHA-2, SHA-3, and the
+-- two SHAKEs at the output lengths FIPS 204 fixes for them, which are
+-- @'SHAKE128' 256@ and @'SHAKE256' 512@.
+--
+-- Which one was used is part of what is signed, so a digest cannot be passed
+-- off as the output of another function with the same length.
+--
+-- FIPS 204 section 5.4 asks for a hash function at least as strong as the
+-- parameter set, against collisions as well as second preimages, if the
+-- signature is not to be weaker than the parameter set promises.  That is a
+-- digest of 256 bits or more for 'MLDSA44', 384 for 'MLDSA65' and 512 for
+-- 'MLDSA87'.  It is not enforced here.
+class HashAlgorithm h => PreHash h where
+    -- The last byte of the hash function's object identifier.  All of them
+    -- are under 2.16.840.1.101.3.4.2, NIST's arc for hash functions.
+    preHashOid :: proxy h -> Word8
+
+instance PreHash SHA256 where preHashOid _ = 1
+instance PreHash SHA384 where preHashOid _ = 2
+instance PreHash SHA512 where preHashOid _ = 3
+instance PreHash SHA224 where preHashOid _ = 4
+instance PreHash SHA512t_224 where preHashOid _ = 5
+instance PreHash SHA512t_256 where preHashOid _ = 6
+instance PreHash SHA3_224 where preHashOid _ = 7
+instance PreHash SHA3_256 where preHashOid _ = 8
+instance PreHash SHA3_384 where preHashOid _ = 9
+instance PreHash SHA3_512 where preHashOid _ = 10
+instance PreHash (SHAKE128 256) where preHashOid _ = 11
+instance PreHash (SHAKE256 512) where preHashOid _ = 12
+
+-- | Sign the digest of a message with HashML-DSA, drawing the randomness.
+--
+-- > sig <- signPreHashed sk emptyContext (hashWith SHA512 message)
+-- > print (verifyPreHashed vk emptyContext (hashWith SHA512 message) sig)
+--
+-- This is hedged, as 'sign' is.  The verifier has to know that HashML-DSA
+-- was used and with which hash function; the signature does not say.  Where
+-- the protocol leaves the choice open, 'sign' is the better one, and a
+-- message that does not arrive in one piece can be signed as pure ML-DSA
+-- through 'muInit' and 'signExternalMu'.
+signPreHashed
+    :: forall p h m
+     . (MLDSA p, PreHash h, MonadRandom m)
+    => SigningKey p -> Context -> Digest h -> m (Signature p)
+signPreHashed sk ctx digest = do
+    rnd <- getRandomBytes signingRandomnessSize :: m ScrubbedBytes
+    case signPreHashedWith sk ctx digest rnd of
+        CryptoPassed s -> return s
+        CryptoFailed e -> error ("Crypto.PubKey.MLDSA.signPreHashed: " ++ show e)
+
+-- | Sign the digest of a message with HashML-DSA and the randomness
+-- supplied, which must be 'signingRandomnessSize' bytes.
+signPreHashedWith
+    :: (MLDSA p, PreHash h, ByteArrayAccess rnd)
+    => SigningKey p -> Context -> Digest h -> rnd -> CryptoFailable (Signature p)
+signPreHashedWith sk ctx digest rnd
+    | B.length rnd /= signingRandomnessSize = CryptoFailed CryptoError_SeedSizeInvalid
+    | otherwise = signInternal sk (preHashPrefix ctx digest) digest (Just rnd)
+
+-- | Sign the digest of a message with HashML-DSA, deterministically.  What
+-- 'signDeterministic' says of doing so applies here too.
+signPreHashedDeterministic
+    :: (MLDSA p, PreHash h)
+    => SigningKey p -> Context -> Digest h -> Signature p
+signPreHashedDeterministic sk ctx digest =
+    case signInternal sk (preHashPrefix ctx digest) digest (Nothing :: Maybe Bytes) of
+        CryptoPassed s -> s
+        CryptoFailed e ->
+            error ("Crypto.PubKey.MLDSA.signPreHashedDeterministic: " ++ show e)
+
+-- | Verify a HashML-DSA signature of the digest of a message.
+--
+-- The context and the hash function must be the ones it was signed with.
+verifyPreHashed
+    :: (MLDSA p, PreHash h)
+    => VerificationKey p -> Context -> Digest h -> Signature p -> Bool
+verifyPreHashed vk ctx digest = verifyInternal vk (preHashPrefix ctx digest) digest
 
 -- | The domain separation prefix of FIPS 204 for pure ML-DSA, which is a
 -- zero byte, the context's length and the context itself.  It is built here
@@ -598,6 +705,19 @@ verify vk ctx msg sig
 domainPrefix :: Context -> Bytes
 domainPrefix (Context ctx) =
     B.concat [B.pack [0, fromIntegral (B.length ctx)] :: Bytes, B.convert ctx]
+
+-- | The domain separation prefix of FIPS 204 for HashML-DSA, which is a one
+-- byte, the context's length, the context itself and the DER encoding of the
+-- hash function's object identifier.  The digest follows it, where the
+-- message would be.
+preHashPrefix :: PreHash h => Context -> Digest h -> Bytes
+preHashPrefix (Context ctx) digest =
+    B.concat
+        [ B.pack [1, fromIntegral (B.length ctx)] :: Bytes
+        , ctx
+        , B.pack
+            [0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, preHashOid digest]
+        ]
 
 type CVerify =
     Ptr Word8
