@@ -1,3 +1,4 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
@@ -17,6 +18,8 @@ import Data.List (nub)
 import Test.Hspec hiding (context)
 
 import Crypto.Error
+import Crypto.Hash (Digest, digestFromByteString, hashWith)
+import Crypto.Hash.Algorithms
 import Crypto.PubKey.MLDSA
 
 import Imports ()
@@ -32,6 +35,21 @@ withSet "ML-DSA-44" k = k (Proxy :: Proxy MLDSA44)
 withSet "ML-DSA-65" k = k (Proxy :: Proxy MLDSA65)
 withSet "ML-DSA-87" k = k (Proxy :: Proxy MLDSA87)
 withSet s _ = error ("unknown parameter set in a test vector: " ++ s)
+
+withHash :: String -> (forall h. PreHash h => h -> r) -> r
+withHash "SHA2-224" k = k SHA224
+withHash "SHA2-256" k = k SHA256
+withHash "SHA2-384" k = k SHA384
+withHash "SHA2-512" k = k SHA512
+withHash "SHA2-512/224" k = k SHA512t_224
+withHash "SHA2-512/256" k = k SHA512t_256
+withHash "SHA3-224" k = k SHA3_224
+withHash "SHA3-256" k = k SHA3_256
+withHash "SHA3-384" k = k SHA3_384
+withHash "SHA3-512" k = k SHA3_512
+withHash "SHAKE-128" k = k (SHAKE128 :: SHAKE128 256)
+withHash "SHAKE-256" k = k (SHAKE256 :: SHAKE256 512)
+withHash s _ = error ("unknown hash function in a test vector: " ++ s)
 
 ctxOf :: String -> Context
 ctxOf "" = emptyContext
@@ -53,6 +71,14 @@ spec = do
         mapM_ muCase sigGenVectors
     describe "the message representative, a piece at a time" $
         mapM_ muStreamCase sigGenVectors
+    describe "ACVP sigGen, HashML-DSA" $
+        mapM_ preHashSigGenCase preHashSigGenVectors
+    describe "ACVP sigVer, HashML-DSA" $
+        mapM_ preHashSigVerCase preHashSigVerVectors
+    describe "what a HashML-DSA signature is bound to" $ do
+        preHashBinding "ML-DSA-44" (Proxy :: Proxy MLDSA44)
+        preHashBinding "ML-DSA-65" (Proxy :: Proxy MLDSA65)
+        preHashBinding "ML-DSA-87" (Proxy :: Proxy MLDSA87)
     describe "the seed a key pair came from" $ do
         seedKeeps "ML-DSA-44" (Proxy :: Proxy MLDSA44)
         seedKeeps "ML-DSA-65" (Proxy :: Proxy MLDSA65)
@@ -224,6 +250,73 @@ muStreamCase v =
                     when (sgDeterministic v) $
                         (B.convert (signExternalMuDeterministic sk streamed) :: BS.ByteString)
                             `shouldBe` hex (sgSignature v)
+
+preHashSigGenCase :: PreHashSigGenVector -> Spec
+preHashSigGenCase v =
+    it (pgSet v ++ " tcId " ++ show (pgId v) ++ ", " ++ pgHash v ++ det) $
+        withSet (pgSet v) $ \(_ :: Proxy p) ->
+            withHash (pgHash v) $ \h ->
+                case signingKey (hex (pgSk v)) :: CryptoFailable (SigningKey p) of
+                    CryptoFailed e -> expectationFailure (show e)
+                    CryptoPassed sk -> do
+                        let ctx = ctxOf (pgContext v)
+                            digest = hashWith h (hex (pgMessage v))
+                            got
+                                | pgDeterministic v =
+                                    CryptoPassed (signPreHashedDeterministic sk ctx digest)
+                                | otherwise =
+                                    signPreHashedWith sk ctx digest (hex (pgRnd v))
+                        case got of
+                            CryptoFailed e -> expectationFailure (show e)
+                            CryptoPassed sig -> do
+                                B.convert sig `shouldBe` hex (pgSignature v)
+                                verifyPreHashed (toPublic sk) ctx digest sig `shouldBe` True
+  where
+    det = if pgDeterministic v then ", deterministic" else ", hedged"
+
+preHashSigVerCase :: PreHashSigVerVector -> Spec
+preHashSigVerCase v =
+    it (pvSet v ++ " tcId " ++ show (pvId v) ++ ", " ++ pvHash v ++ verdict) $
+        withSet (pvSet v) $ \(_ :: Proxy p) ->
+            withHash (pvHash v) $ \h ->
+                case ( verificationKey (hex (pvPk v)) :: CryptoFailable (VerificationKey p)
+                     , signature (hex (pvSignature v)) :: CryptoFailable (Signature p)
+                     ) of
+                    (CryptoPassed vk, CryptoPassed sig) ->
+                        verifyPreHashed
+                            vk
+                            (ctxOf (pvContext v))
+                            (hashWith h (hex (pvMessage v)))
+                            sig
+                            `shouldBe` pvPasses v
+                    (CryptoFailed e, _) -> expectationFailure (show e)
+                    (_, CryptoFailed e) -> expectationFailure (show e)
+  where
+    verdict = if pvPasses v then ", to accept" else ", to refuse"
+
+-- The digest, the context and the hash function, and that pure ML-DSA and
+-- HashML-DSA do not accept each other's signatures.
+preHashBinding :: MLDSA p => String -> Proxy p -> Spec
+preHashBinding name p = it name $ do
+    (vk, sk) <- generateKeyPair p
+    let msg = BS.pack [1 .. 40]
+        ctx = ctxOf "aabb"
+        digest = hashWith SHA512 msg
+        -- the same bytes, said to come from another hash function
+        relabelled = digestFromByteString digest :: Maybe (Digest SHA3_512)
+    sig <- signPreHashed sk ctx digest
+    verifyPreHashed vk ctx digest sig `shouldBe` True
+    verifyPreHashed vk ctx (hashWith SHA512 (BS.snoc msg 0)) sig `shouldBe` False
+    verifyPreHashed vk emptyContext digest sig `shouldBe` False
+    fmap (\d -> verifyPreHashed vk ctx d sig) relabelled `shouldBe` Just False
+    verify vk ctx msg sig `shouldBe` False
+    verify vk ctx digest sig `shouldBe` False
+    pureSig <- sign sk ctx digest
+    verify vk ctx digest pureSig `shouldBe` True
+    verifyPreHashed vk ctx digest pureSig `shouldBe` False
+    case signPreHashedWith sk ctx digest (BS.replicate 31 0) of
+        CryptoFailed e -> e `shouldBe` CryptoError_SeedSizeInvalid
+        CryptoPassed _ -> expectationFailure "took 31 bytes of randomness"
 
 -- The seed generateKeyPairAndSeed hands back has to be the one the pair
 -- was derived from: expanding it again has to give that very pair, not
