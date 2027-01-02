@@ -1,5 +1,10 @@
 # CHANGELOG for crypton
 
+## 2.3.7
+
+* feat: HashML-DSA, the pre-hash variant of FIPS 204
+  [#432](https://github.com/kazu-yamamoto/crypton/pull/432)
+
 ## 2.3.6
 
 Some invalid input that gave a wrong answer, or none, is now refused, and
